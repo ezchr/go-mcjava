@@ -26,6 +26,7 @@ import (
 
 	"github.com/ezchr/go-mcjava/text"
 	v777 "github.com/ezchr/go-mcjava/v777"
+	v778 "github.com/ezchr/go-mcjava/v778"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 )
@@ -326,7 +327,7 @@ func (l *Listener) negotiate(c *wire.Conn, ip string, deadline time.Time) (*Play
 	if err != nil {
 		return nil, err
 	}
-	if id != v777.ServerboundHandshakeIntention {
+	if id != v778.ServerboundHandshakeIntention {
 		return nil, fmt.Errorf("expected handshake, got packet %#x", id)
 	}
 	r := wire.NewReader(body)
@@ -365,7 +366,7 @@ func (l *Listener) negotiate(c *wire.Conn, ip string, deadline time.Time) (*Play
 		l.loginDisconnect(c, msg)
 		return nil, fmt.Errorf("protocol %d not supported", protocol)
 	}
-	prof, fwdIP, err := l.login(c, deadline, transferred)
+	prof, fwdIP, err := l.login(c, deadline, transferred, ver)
 	if err != nil {
 		return nil, err
 	}
@@ -383,8 +384,8 @@ func (l *Listener) negotiate(c *wire.Conn, ip string, deadline time.Time) (*Play
 
 // The newest version this package speaks; version.All lists every version clients may join with.
 const (
-	ProtocolVersion = 777
-	GameVersion     = "26.3"
+	ProtocolVersion = 778
+	GameVersion     = "26.4"
 )
 
 // versionNames is the supported versions for messages: "26.2 or 26.3".
@@ -409,7 +410,7 @@ func (l *Listener) status(c *wire.Conn, protocol int32) error {
 			return err
 		}
 		switch id {
-		case v777.ServerboundStatusStatusRequest:
+		case v778.ServerboundStatusStatusRequest:
 			if answered || len(body) != 0 {
 				return errors.New("status: repeated or malformed status_request")
 			}
@@ -428,14 +429,14 @@ func (l *Listener) status(c *wire.Conn, protocol int32) error {
 			js, _ := json.Marshal(resp)
 			var w wire.Writer
 			w.String(string(js))
-			if err := c.Send(v777.ClientboundStatusStatusResponse, w.B); err != nil {
+			if err := c.Send(v778.ClientboundStatusStatusResponse, w.B); err != nil {
 				return err
 			}
-		case v777.ServerboundStatusPingRequest:
+		case v778.ServerboundStatusPingRequest:
 			if len(body) != 8 {
 				return fmt.Errorf("status: ping of %d bytes, want a long", len(body))
 			}
-			c.Send(v777.ClientboundStatusPongResponse, body) // echo the long
+			c.Send(v778.ClientboundStatusPongResponse, body) // echo the long
 			return errStatusDone
 		default:
 			return fmt.Errorf("status: unexpected packet %#x", id)
@@ -449,7 +450,7 @@ func (l *Listener) loginDisconnect(c *wire.Conn, msg string) {
 	js, _ := json.Marshal(map[string]string{"text": truncateUTF8(msg, maxReasonBytes)})
 	var w wire.Writer
 	w.String(string(js))
-	c.Send(v777.ClientboundLoginLoginDisconnect, w.B)
+	c.Send(v778.ClientboundLoginLoginDisconnect, w.B)
 }
 
 // OfflineUUID is the UUID an offline-mode server gives a name: UUID v3 of "OfflinePlayer:<name>".
@@ -460,12 +461,13 @@ func OfflineUUID(name string) [16]byte {
 	return u
 }
 
-func (l *Listener) login(c *wire.Conn, deadline time.Time, transferred bool) (Profile, string, error) {
+func (l *Listener) login(c *wire.Conn, deadline time.Time, transferred bool, ver *version.Version) (Profile, string, error) {
+	newLogin := ver.Protocol >= 778 // 26.4: key exchange, setup_compression, login_finished options
 	id, body, err := c.ReadPacket()
 	if err != nil {
 		return Profile{}, "", err
 	}
-	if id != v777.ServerboundLoginHello {
+	if id != v778.ServerboundLoginHello {
 		return Profile{}, "", fmt.Errorf("login: expected hello, got %#x", id)
 	}
 	r := wire.NewReader(body)
@@ -486,7 +488,11 @@ func (l *Listener) login(c *wire.Conn, deadline time.Time, transferred bool) (Pr
 			return Profile{}, "", err
 		}
 	case l.cfg.OnlineMode, l.cfg.OnlineModeFor != nil && l.cfg.OnlineModeFor(name):
-		if prof, err = l.authenticate(c, name, deadline); err != nil {
+		auth := l.authenticate
+		if newLogin {
+			auth = l.authenticate778
+		}
+		if prof, err = auth(c, name, deadline); err != nil {
 			// A cracked client using a premium name usually just closes the connection at the
 			// encryption request: worth an info line.
 			l.cfg.Log.Info("java login refused: Mojang login failed", "name", name, "addr", c.NetConn().RemoteAddr().String(), "err", err)
@@ -508,13 +514,21 @@ func (l *Listener) login(c *wire.Conn, deadline time.Time, transferred bool) (Pr
 		}
 	}
 
-	if t := l.cfg.CompressionThreshold; t >= 0 {
+	t := l.cfg.CompressionThreshold
+	if t >= 0 {
 		var w wire.Writer
 		w.VarInt(int32(t))
-		if err := c.Send(v777.ClientboundLoginLoginCompression, w.B); err != nil {
-			return Profile{}, "", err
+		if newLogin {
+			// 26.4 announces the threshold here; compression starts after login_acknowledged.
+			if err := c.Send(v778.ClientboundLoginSetupCompression, w.B); err != nil {
+				return Profile{}, "", err
+			}
+		} else {
+			if err := c.Send(v777.ClientboundLoginLoginCompression, w.B); err != nil {
+				return Profile{}, "", err
+			}
+			c.SetThreshold(t)
 		}
-		c.SetThreshold(t)
 	}
 	var w wire.Writer
 	writeProfile(&w, prof)
@@ -523,15 +537,25 @@ func (l *Listener) login(c *wire.Conn, deadline time.Time, transferred bool) (Pr
 	session[6] = session[6]&0x0f | 0x40
 	session[8] = session[8]&0x3f | 0x80
 	w.UUID(session)
-	if err := c.Send(v777.ClientboundLoginLoginFinished, w.B); err != nil {
+	if newLogin {
+		var opts byte
+		if t >= 0 {
+			opts = 2 // compression
+		}
+		w.Byte(opts)
+	}
+	if err := c.Send(v778.ClientboundLoginLoginFinished, w.B); err != nil {
 		return Profile{}, "", err
 	}
 	id, _, err = c.ReadPacket()
 	if err != nil {
 		return Profile{}, "", err
 	}
-	if id != v777.ServerboundLoginLoginAcknowledged {
+	if id != v778.ServerboundLoginLoginAcknowledged {
 		return Profile{}, "", fmt.Errorf("login: expected login_acknowledged, got %#x", id)
+	}
+	if newLogin && t >= 0 {
+		c.SetThreshold(t)
 	}
 	return prof, fwdIP, nil
 }
@@ -582,11 +606,11 @@ func (l *Listener) configure(c *wire.Conn, ver *version.Version, local bool) (Cl
 	var w wire.Writer
 	w.String("minecraft:brand")
 	w.String(l.cfg.Brand)
-	c.WritePacket(ver.ClientboundConfig(v777.ClientboundConfigurationCustomPayload), w.B)
+	c.WritePacket(ver.ClientboundConfig(v778.ClientboundConfigurationCustomPayload), w.B)
 	// Feature flags and the known-packs offer go first; the client answers with the packs it has.
 	// The vanilla packets already have the version's own ids.
 	pk := ver.Configuration()
-	registryData := ver.ClientboundConfig(v777.ClientboundConfigurationRegistryData)
+	registryData := ver.ClientboundConfig(v778.ClientboundConfigurationRegistryData)
 	i := 0
 	for ; i < len(pk) && pk[i].ID != registryData; i++ {
 		c.WritePacket(pk[i].ID, pk[i].Body)
@@ -607,7 +631,7 @@ func (l *Listener) configure(c *wire.Conn, ver *version.Version, local bool) (Cl
 		}
 		r := wire.NewReader(body)
 		switch ver.ServerboundConfig(id) {
-		case v777.ServerboundConfigurationClientInformation:
+		case v778.ServerboundConfigurationClientInformation:
 			info = ClientInfo{
 				Locale: r.String(16), ViewDistance: r.Int8(), ChatMode: r.VarInt(), ChatColours: r.Bool(),
 				SkinParts: r.Byte(), MainHand: r.VarInt(), TextFiltering: r.Bool(), AllowListing: r.Bool(),
@@ -616,7 +640,7 @@ func (l *Listener) configure(c *wire.Conn, ver *version.Version, local bool) (Cl
 			if r.Err != nil {
 				return info, fmt.Errorf("client_information: %w", r.Err)
 			}
-		case v777.ServerboundConfigurationSelectKnownPacks:
+		case v778.ServerboundConfigurationSelectKnownPacks:
 			if sentRegistries {
 				// Vanilla disconnects too: each answer would make us send (and compress) every
 				// registry again.
@@ -667,10 +691,10 @@ func (l *Listener) configure(c *wire.Conn, ver *version.Version, local bool) (Cl
 			for _, rp := range packs {
 				packsOffered = true
 				pending[rp.id()] = rp
-				c.WritePacket(ver.ClientboundConfig(v777.ClientboundConfigurationResourcePackPush), rp.push())
+				c.WritePacket(ver.ClientboundConfig(v778.ClientboundConfigurationResourcePackPush), rp.push())
 			}
 			if len(pending) == 0 {
-				c.WritePacket(ver.ClientboundConfig(v777.ClientboundConfigurationFinishConfiguration), nil)
+				c.WritePacket(ver.ClientboundConfig(v778.ClientboundConfigurationFinishConfiguration), nil)
 			} else {
 				// Like Paper, finish only once the client has answered every pack: an answer that
 				// arrives in play leaves the pack outstanding in a proxy in front, and the next
@@ -683,7 +707,7 @@ func (l *Listener) configure(c *wire.Conn, ver *version.Version, local bool) (Cl
 				return info, err
 			}
 			sentRegistries = true
-		case v777.ServerboundConfigurationResourcePack:
+		case v778.ServerboundConfigurationResourcePack:
 			id, status := r.UUID(), r.VarInt()
 			if r.Err != nil {
 				return info, fmt.Errorf("resource_pack: %w", r.Err)
@@ -698,7 +722,7 @@ func (l *Listener) configure(c *wire.Conn, ver *version.Version, local bool) (Cl
 				break
 			}
 			if rp.Required && status != packLoaded {
-				disconnect(c, ver.ClientboundConfig(v777.ClientboundConfigurationDisconnect), "This server needs its resource pack.")
+				disconnect(c, ver.ClientboundConfig(v778.ClientboundConfigurationDisconnect), "This server needs its resource pack.")
 				return info, fmt.Errorf("required resource pack refused (status %d)", status)
 			}
 			if status != packLoaded {
@@ -708,19 +732,19 @@ func (l *Listener) configure(c *wire.Conn, ver *version.Version, local bool) (Cl
 			if len(pending) == 0 {
 				stopKeepAlive()
 				c.NetConn().SetDeadline(time.Now().Add(15 * time.Second))
-				if err := c.Send(ver.ClientboundConfig(v777.ClientboundConfigurationFinishConfiguration), nil); err != nil {
+				if err := c.Send(ver.ClientboundConfig(v778.ClientboundConfigurationFinishConfiguration), nil); err != nil {
 					return info, err
 				}
 			}
-		case v777.ServerboundConfigurationFinishConfiguration:
+		case v778.ServerboundConfigurationFinishConfiguration:
 			if !sentRegistries {
 				return info, errors.New("client finished configuration early")
 			}
 			info.CoreVersion = coreVersion
 			info.PacksLoaded = packsOffered && packsLoaded
 			return info, nil
-		case v777.ServerboundConfigurationCustomPayload, v777.ServerboundConfigurationKeepAlive,
-			v777.ServerboundConfigurationPong:
+		case v778.ServerboundConfigurationCustomPayload, v778.ServerboundConfigurationKeepAlive,
+			v778.ServerboundConfigurationPong:
 			// Brand and plugin channels: nothing to do yet.
 		default:
 			return info, fmt.Errorf("configuration: unexpected packet %#x", id)
@@ -816,7 +840,7 @@ func keepConfigAlive(c *wire.Conn, ver *version.Version) (stop func()) {
 			case <-t.C:
 				var w wire.Writer
 				w.Int64(time.Now().UnixMilli())
-				if c.Send(ver.ClientboundConfig(v777.ClientboundConfigurationKeepAlive), w.B) != nil {
+				if c.Send(ver.ClientboundConfig(v778.ClientboundConfigurationKeepAlive), w.B) != nil {
 					return
 				}
 			}
@@ -860,14 +884,14 @@ func (rp *ResourcePack) push() []byte {
 func requestCookie(c *wire.Conn, key string) ([]byte, bool, error) {
 	var w wire.Writer
 	w.String(key)
-	if err := c.Send(v777.ClientboundLoginCookieRequest, w.B); err != nil {
+	if err := c.Send(v778.ClientboundLoginCookieRequest, w.B); err != nil {
 		return nil, false, err
 	}
 	id, body, err := c.ReadPacket()
 	if err != nil {
 		return nil, false, err
 	}
-	if id != v777.ServerboundLoginCookieResponse {
+	if id != v778.ServerboundLoginCookieResponse {
 		return nil, false, fmt.Errorf("login: expected cookie_response, got %#x", id)
 	}
 	r := wire.NewReader(body)

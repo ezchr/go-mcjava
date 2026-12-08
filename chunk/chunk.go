@@ -12,9 +12,9 @@ const (
 	LightBytes    = 2048 // bytes in one light nibble array
 	MaxDataSize   = 2097152
 
-	// VanillaBlockStates is the size of the 26.3 block state registry (blocks.json); it makes the
+	// VanillaBlockStates is the size of the 26.4 block state registry (blocks.json); it makes the
 	// direct (global) block palette 16 bits per entry.
-	VanillaBlockStates = 35723
+	VanillaBlockStates = 37840
 	// VanillaBiomes is the size of the vanilla minecraft:worldgen/biome registry sent in 26.3
 	// configuration; it makes the direct biome palette 7 bits per entry. A server with data-pack
 	// biomes must pass its own registry size.
