@@ -22,9 +22,9 @@ type SpawnInfo struct {
 	DimensionType    int32  // minecraft:dimension_type id
 	Dimension        string // e.g. "minecraft:overworld"
 	HashedSeed       int64  // 26.3 and older only
-	GameMode         byte
-	PreviousGameMode int8 // -1: none
-	Debug            bool // 26.3 and older only
+	GameMode         int32
+	PreviousGameMode int32 // -1: none
+	Debug            bool  // 26.3 and older only
 	Flat             bool
 	// The last death location, sent when DeathDimension is set.
 	DeathDimension         string
@@ -41,8 +41,8 @@ func WriteSpawnInfo(w *wire.Writer, v *version.Version, s *SpawnInfo) {
 	if !newest(v) {
 		w.Int64(s.HashedSeed)
 	}
-	w.Byte(s.GameMode)
-	w.Byte(byte(s.PreviousGameMode))
+	w.VarInt(s.GameMode)
+	w.VarInt(s.PreviousGameMode + 1) // optional: 0 none, else the id + 1
 	if !newest(v) {
 		w.Bool(s.Debug)
 	}
