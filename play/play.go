@@ -270,3 +270,48 @@ func WriteArgument(w *wire.Writer, v *version.Version, a Argument, flags byte) {
 // CommandsInConfiguration reports whether v's clients take the commands tree in the
 // configuration phase too (26.4 on).
 func CommandsInConfiguration(v *version.Version) bool { return newest(v) }
+
+// WriteParser writes a parser given by its 26.3 command_argument_type key and its 26.3-layout
+// properties, converted for v: 26.4 split brigadier:string into three types, gave vec3 an
+// auto_center bool and renamed the brigadier types into minecraft. Use it for parsers the
+// Argument enum lacks (float, block_pos, message, operation, angle, score_holder); their
+// properties are written the same in every version.
+func WriteParser(w *wire.Writer, v *version.Version, name263 string, props []byte) {
+	if v == nil {
+		v = version.Newest
+	}
+	if !newest(v) {
+		w.VarInt(v.BuiltinID("minecraft:command_argument_type", name263))
+		w.Raw(props)
+		return
+	}
+	switch name263 {
+	case "brigadier:string":
+		mode := 0
+		if len(props) > 0 {
+			mode = int(props[0])
+		}
+		w.VarInt(v.BuiltinID("minecraft:command_argument_type", [...]string{"minecraft:word", "minecraft:quoted_string", "minecraft:greedy_string"}[mode%3]))
+		return
+	case "minecraft:vec3":
+		w.VarInt(v.BuiltinID("minecraft:command_argument_type", name263))
+		w.Bool(true)
+		return
+	}
+	name := name263
+	if len(name) > 10 && name[:10] == "brigadier:" {
+		name = "minecraft:" + name[10:]
+	}
+	w.VarInt(v.BuiltinID("minecraft:command_argument_type", name))
+	w.Raw(props)
+}
+
+// WriteAskServer writes a node suggestion type asking the server: 26.4 writes a
+// command_suggestion_type id, older versions the identifier.
+func WriteAskServer(w *wire.Writer, v *version.Version) {
+	if newest(v) {
+		w.VarInt(0) // minecraft:ask_server, no payload
+		return
+	}
+	w.String("minecraft:ask_server")
+}
