@@ -18,7 +18,7 @@ func FuzzStackForms(f *testing.F) {
 	for seed := int64(0); seed < 4; seed++ {
 		s := Stack{Count: 1, ID: stone}
 		for ct := int32(0); ct < ComponentTypes; ct++ {
-			if !Modeled.Has(ct) && (ct+int32(seed))%4 == 0 {
+			if !Modeled.Has(ct) && compSchemas[ct] != nil && (ct+int32(seed))%4 == 0 {
 				s.Raw = append(s.Raw, RawComponent{ct, sampleValue(ct, seed)})
 			}
 		}

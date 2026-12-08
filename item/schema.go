@@ -53,21 +53,26 @@ const (
 	kIf       // a flag: sub[0] when set, else sub[1]
 	kCompType // a varint that is a data component type
 	kExact    // a list of (component type, that component's value)
-	// kOnlyNew is sub[0] in the newest version and nothing in an older one; def is what the
-	// newest gets for a value that came from an older one.
+	// kOnlyNew is sub[0] from protocol since on and nothing before; def is what a version that
+	// has it gets for a value that came from one that does not.
 	kOnlyNew
-	// kOldNew is sub[0] in the newest version and sub[1] in an older one, with no way from one to
-	// the other: the value is lost between versions.
+	// kOldNew is sub[0] from protocol since on and sub[1] before, with no way from one to the
+	// other: the value is lost between them.
 	kOldNew
+	// kOptNew is opt(sub[0]) from protocol since on and sub[0] (always there) before; an absent
+	// value is the registry entry dflt in a version before since.
+	kOptNew
 	kPotDecor // pot_decorations: four optional templates; in 26.2 a list of item ids
 )
 
 type node struct {
-	k   kind
-	reg string
-	sub []*node
-	max int
-	def []byte
+	k     kind
+	reg   string
+	sub   []*node
+	max   int
+	def   []byte
+	since int32  // kOnlyNew, kOldNew, kOptNew: the first protocol with the newest form
+	dflt  string // kOptNew: the entry an absent value is in older versions
 }
 
 var (
@@ -94,11 +99,21 @@ func rep(n *node, times int) *node   { return &node{k: kRep, sub: []*node{n}, ma
 func holder(reg string, inline *node) *node {
 	return &node{k: kHolder, reg: "minecraft:" + reg, sub: []*node{inline}}
 }
-func holderSet(reg string) *node         { return &node{k: kHolderSet, reg: "minecraft:" + reg} }
-func union(n ...*node) *node             { return &node{k: kUnion, sub: n} }
-func either(yes, no *node) *node         { return &node{k: kIf, sub: []*node{yes, no}} }
-func onlyNew(n *node, def ...byte) *node { return &node{k: kOnlyNew, sub: []*node{n}, def: def} }
-func oldNew(newest, old *node) *node     { return &node{k: kOldNew, sub: []*node{newest, old}} }
+func holderSet(reg string) *node { return &node{k: kHolderSet, reg: "minecraft:" + reg} }
+func union(n ...*node) *node     { return &node{k: kUnion, sub: n} }
+func either(yes, no *node) *node { return &node{k: kIf, sub: []*node{yes, no}} }
+func onlyNew(since int32, n *node, def ...byte) *node {
+	return &node{k: kOnlyNew, sub: []*node{n}, def: def, since: since}
+}
+func oldNew(since int32, newest, old *node) *node {
+	return &node{k: kOldNew, sub: []*node{newest, old}, since: since}
+}
+
+// optNew is a holder of registry reg that became optional in protocol since; before it, an absent
+// value is the entry dflt.
+func optNew(since int32, reg string, n *node, dflt string) *node {
+	return &node{k: kOptNew, reg: "minecraft:" + reg, sub: []*node{n}, since: since, dflt: dflt}
+}
 
 // Shared shapes.
 var (
@@ -117,7 +132,7 @@ var (
 		seq(list(nEffect), nFloat),
 		holderSet("mob_effect"),
 		nUnit,
-		seq(nFloat, onlyNew(nBool, 0)),
+		seq(nFloat, onlyNew(777, nBool, 0)),
 		nSound,
 	)
 	nFilterString = seq(nString, opt(nString)) // Filterable<String>: the text and a filtered one
@@ -137,7 +152,7 @@ var (
 	)
 	// An inline trim material: the palette and a description; 26.2 had an asset name, overrides
 	// by armour material and the description.
-	nTrimMaterial = holder("trim_material", oldNew(seq(nString, nNBT), seq(nString, list(seq(nString, nString)), nNBT)))
+	nTrimMaterial = holder("trim_material", oldNew(777, seq(nString, nNBT), seq(nString, list(seq(nString, nString)), nNBT)))
 	nResInt       = either(nInt32, nString) // ResolvableInt: a constant or a reference
 	nResFloat     = either(nFloat, nString)
 	nSignText     = seq(rep(nNBT, 4), opt(rep(nNBT, 4)), nVarInt, nBool)
@@ -167,13 +182,13 @@ var schemas = map[string]*node{
 	// with a text).
 	"attribute_modifiers":        list(seq(id("attribute"), nString, nDouble, nVarInt, nVarInt, union(nUnit, nUnit, nNBT))),
 	"custom_model_data":          seq(list(nFloat), list(nBool), list(nString), list(nInt32)),
-	"tooltip_display":            seq(nBool, list(nCompT)),
+	"tooltip_display":            seq(onlyNew(778, nBool, 1), nBool, list(nCompT)),
 	"repair_cost":                nVarInt,
 	"creative_slot_lock":         nUnit,
 	"enchantment_glint_override": nBool,
 	"intangible_projectile":      nNBT,
 	"food":                       seq(nVarInt, nFloat, nBool),
-	"consumable":                 seq(nFloat, nVarInt, nSound, nBool, list(nConsumeEffect)),
+	"consumable":                 seq(nFloat, nVarInt, optNew(778, "sound_event", nSound, "minecraft:entity.generic.eat"), nBool, list(nConsumeEffect)),
 	"use_remainder":              nTmpl,
 	"use_cooldown":               seq(nFloat, opt(nString)),
 	"damage_resistant":           holderSet("damage_type"),
@@ -220,7 +235,7 @@ var schemas = map[string]*node{
 	"bucket_entity_data":   nNBT,
 	"block_entity_data":    seq(id("block_entity_type"), nNBT),
 	// An inline instrument: sound, use duration, range, durability damage (not in 26.2), description.
-	"instrument":               holder("instrument", seq(nSound, nFloat, nFloat, onlyNew(nVarInt, 0), nNBT)),
+	"instrument":               holder("instrument", seq(nSound, nFloat, nFloat, onlyNew(777, nVarInt, 0), nNBT)),
 	"provides_trim_material":   nTrimMaterial,
 	"ominous_bottle_amplifier": nVarInt,
 	"jukebox_playable":         holder("jukebox_song", seq(nSound, nNBT, nFloat, nVarInt)),
@@ -310,6 +325,12 @@ type xcode struct {
 }
 
 func (x *xcode) same() bool { return x.from == x.to }
+
+// has reports whether the source and the target version have the newest form of a node that
+// changed in protocol since.
+func (x *xcode) has(since int32) (from, to bool) {
+	return x.from.protocol() >= since, x.to.protocol() >= since
+}
 
 // mapID turns an id of registry reg from the source version's into the target's.
 func (x *xcode) mapID(reg string, v int32) int32 {
@@ -468,26 +489,47 @@ func (x *xcode) walk(n *node) {
 			x.component(r.VarInt())
 		}
 	case kOnlyNew:
+		from, to := x.has(n.since)
 		switch {
-		case x.from != nil: // the source has no such value
-			if x.to == nil && x.w != nil {
-				x.w.Raw(n.def)
-			}
-		case x.to == nil:
+		case from && to:
 			x.walk(n.sub[0])
-		default:
+		case from:
 			x.silent(func() { x.walk(n.sub[0]) })
+		case to && x.w != nil: // the source has no such value
+			x.w.Raw(n.def)
 		}
 	case kOldNew:
+		from, to := x.has(n.since)
 		form := n.sub[0]
-		if x.from != nil {
+		if !from {
 			form = n.sub[1]
 		}
-		if x.same() {
+		if from == to {
 			x.walk(form)
 		} else {
 			x.silent(func() { x.walk(form) })
 			x.lost = true
+		}
+	case kOptNew:
+		from, to := x.has(n.since)
+		switch {
+		case from && to:
+			x.walk(opt(n.sub[0]))
+		case !from && !to:
+			x.walk(n.sub[0])
+		case from: // optional to always there
+			if b := r.Byte(); r.Err == nil {
+				if b != 0 {
+					x.walk(n.sub[0])
+				} else if x.w != nil {
+					x.varint(x.to.defaultHolder(n.reg, n.dflt))
+				}
+			}
+		default: // always there to optional
+			if x.w != nil {
+				x.w.Byte(1)
+			}
+			x.walk(n.sub[0])
 		}
 	case kPotDecor:
 		x.potDecorations()
@@ -592,12 +634,13 @@ func (x *xcode) potDecorations() {
 	r := x.r
 	four := rep(opt(nTmpl), 4)
 	old := listMax(id("item"), 4)
+	from, to := x.has(777)
 	switch {
-	case x.same() && x.from == nil:
+	case from && to:
 		x.walk(four)
-	case x.same():
+	case from == to:
 		x.walk(old)
-	case x.from == nil: // to the old form
+	case from: // to the old form
 		brick, _ := ByName("minecraft:brick")
 		x.varint(4)
 		for range 4 {

@@ -117,8 +117,9 @@ type CustomModelData struct {
 
 // TooltipDisplay is the tooltip_display component.
 type TooltipDisplay struct {
-	HideTooltip bool
-	Hidden      []int32 // component types whose tooltip lines are hidden
+	NoSplitLines bool // 26.4: the tooltip's long lines are not wrapped (split_lines false)
+	HideTooltip  bool
+	Hidden       []int32 // component types whose tooltip lines are hidden
 }
 
 // RawComponent is an added component Stack has no field for, as its encoded value in the newest
@@ -360,6 +361,7 @@ func (s *Stack) value(w *wire.Writer, t int32) {
 			w.Int32(c)
 		}
 	case CompTooltipDisplay:
+		w.Bool(!s.TooltipDisplay.NoSplitLines)
 		w.Bool(s.TooltipDisplay.HideTooltip)
 		w.VarInt(int32(len(s.TooltipDisplay.Hidden)))
 		for _, h := range s.TooltipDisplay.Hidden {
@@ -511,7 +513,7 @@ func (s *Stack) decodePatch(r *wire.Reader, delimited bool, p *Proto) {
 			}
 			if Modeled.Has(t) {
 				sub := wire.Reader{B: b}
-				s.readValue(&sub, t)
+				s.readValue(&sub, t, p)
 				if sub.Err != nil {
 					fail(r, sub.Err)
 					return
@@ -538,7 +540,7 @@ func (s *Stack) decodePatch(r *wire.Reader, delimited bool, p *Proto) {
 			continue
 		}
 		if Modeled.Has(t) {
-			s.readValue(r, t)
+			s.readValue(r, t, p)
 			if p != nil {
 				s.fromOld(t, p)
 			}
@@ -656,7 +658,7 @@ func length(r *wire.Reader, max, minElem int) int {
 	return int(n)
 }
 
-func (s *Stack) readValue(r *wire.Reader, t int32) {
+func (s *Stack) readValue(r *wire.Reader, t int32, p *Proto) {
 	switch t {
 	case CompCustomData:
 		start := r.Off
@@ -710,6 +712,9 @@ func (s *Stack) readValue(r *wire.Reader, t int32) {
 			d.Colors = append(d.Colors, r.Int32())
 		}
 	case CompTooltipDisplay:
+		if p.protocol() >= 778 {
+			s.TooltipDisplay.NoSplitLines = !r.Bool()
+		}
 		s.TooltipDisplay.HideTooltip = r.Bool()
 		n := length(r, ComponentTypes, 1)
 		for range n {

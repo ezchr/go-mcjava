@@ -6,11 +6,12 @@ import (
 
 	v776 "github.com/ezchr/go-mcjava/v776"
 	v777 "github.com/ezchr/go-mcjava/v777"
+	v778 "github.com/ezchr/go-mcjava/v778"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
-// Proto is the item side of a protocol version older than the newest (26.3): its ids of items, data
+// Proto is the item side of a protocol version older than the newest (26.4): its ids of items, data
 // component types and the registries stacks refer to (enchantments, potions, mob effects). Stacks
 // always hold newest ids; the *For methods turn them into the version's ids when encoding and back
 // when decoding, raw components included: their values are written in the version's wire form with
@@ -38,6 +39,7 @@ var older = map[int32]struct {
 	builtin map[string]map[string]int32
 	synced  map[string][]string
 }{
+	777: {v777.Builtin, v777.Registries},
 	776: {v776.Builtin, v776.Registries},
 }
 
@@ -94,7 +96,7 @@ func (p *Proto) newRegistry(name string) *registry {
 		}
 		return list
 	}
-	newest, version := names(v777.Builtin, v777.Registries), names(old.builtin, old.synced)
+	newest, version := names(v778.Builtin, v778.Registries), names(old.builtin, old.synced)
 	if newest == nil && version == nil {
 		return &registry{} // not a registry the tables have (an enum, villager types): the same ids
 	}
@@ -177,7 +179,7 @@ func newProto(v *version.Version) *Proto {
 			t[i] = -1
 		}
 		for name, id := range old.builtin[registry] {
-			if nid, ok := v777.Builtin[registry][name]; ok {
+			if nid, ok := v778.Builtin[registry][name]; ok {
 				t[id] = nid
 			}
 		}
@@ -199,7 +201,7 @@ func newProto(v *version.Version) *Proto {
 	// A component that was renamed: the same value under another name.
 	for oldName, newName := range renamedComps {
 		oid, ok := old.builtin["minecraft:data_component_type"][oldName]
-		nid, ok2 := v777.Builtin["minecraft:data_component_type"][newName]
+		nid, ok2 := v778.Builtin["minecraft:data_component_type"][newName]
 		if ok && ok2 && int(nid) < len(p.comps) && p.comps[nid] < 0 && p.compsIn[oid] < 0 {
 			p.comps = append([]int32(nil), p.comps...) // the version package's table is shared
 			p.comps[nid], p.compsIn[oid] = oid, nid
@@ -222,6 +224,37 @@ func newProto(v *version.Version) *Proto {
 		}
 	}
 	return p
+}
+
+// NewestProtocol is the protocol of the newest version, the one stacks hold the ids of.
+const NewestProtocol = 778
+
+// protocol is the protocol of p's version (nil: the newest).
+func (p *Proto) protocol() int32 {
+	if p == nil {
+		return NewestProtocol
+	}
+	return p.v.Protocol
+}
+
+// defaultHolder is the holder (id + 1) in p's version of the entry name of registry reg, a
+// built-in one of the newest version.
+func (p *Proto) defaultHolder(reg, name string) int32 {
+	nid, ok := v778.Builtin[reg][name]
+	if !ok {
+		return 0
+	}
+	if p == nil {
+		return nid + 1
+	}
+	t := p.registry(reg).out
+	if t == nil {
+		return nid + 1
+	}
+	if o := mapID(t, nid); o >= 0 {
+		return o + 1
+	}
+	return 0
 }
 
 // mapID maps id through t (out of range: -1).
@@ -419,6 +452,9 @@ func (s *Stack) valueOld(w *wire.Writer, t int32, p *Proto) {
 	case CompStoredEnchantments:
 		writeEnchantmentsOld(w, s.StoredEnchantments, p)
 	case CompTooltipDisplay:
+		if p.protocol() >= 778 {
+			w.Bool(!s.TooltipDisplay.NoSplitLines)
+		}
 		w.Bool(s.TooltipDisplay.HideTooltip)
 		n := 0
 		for _, h := range s.TooltipDisplay.Hidden {

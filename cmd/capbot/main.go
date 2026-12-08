@@ -12,12 +12,17 @@ import (
 	"log"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/ezchr/go-mcjava/wire"
 )
 
 var noPacks bool
+
+// cmds are commands sent in play, one every half second from the third second on; the
+// container_set_slot bodies the server answers with are printed as "SETSLOT <hex>".
+var cmds []string
 
 var ids = map[string]map[string]map[string]int32{} // state -> direction -> name -> id
 
@@ -37,7 +42,19 @@ func main() {
 	gameVersion := flag.String("version", "26.4", "core pack version for select_known_packs")
 	secs := flag.Int("secs", 15, "seconds to stay in play")
 	flag.BoolVar(&noPacks, "nopacks", false, "report no known packs (the server then sends every registry entry with its data)")
+	cmdFile := flag.String("cmds", "", "file of commands (without /) to send in play, one a line")
 	flag.Parse()
+	if *cmdFile != "" {
+		b, err := os.ReadFile(*cmdFile)
+		if err != nil {
+			log.Fatal(err)
+		}
+		for _, l := range strings.Split(string(b), "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				cmds = append(cmds, l)
+			}
+		}
+	}
 
 	raw, err := os.ReadFile(*packets)
 	if err != nil {
@@ -160,7 +177,15 @@ func run(addr, name string, protocol int32, gameVersion string, secs int) error 
 	log.Printf("%s: in play", name)
 	end := time.Now().Add(time.Duration(secs) * time.Second)
 	nc.SetReadDeadline(end)
+	next, sent := time.Now().Add(3*time.Second), 0
 	for {
+		if sent < len(cmds) && time.Now().After(next) {
+			w.Reset()
+			w.String(cmds[sent])
+			c.Send(id("play", "serverbound", "chat_command"), w.B)
+			sent++
+			next = time.Now().Add(500 * time.Millisecond)
+		}
 		pid, body, err := c.ReadPacket()
 		if err != nil {
 			if time.Now().After(end) {
@@ -190,6 +215,8 @@ func run(addr, name string, protocol int32, gameVersion string, secs int) error 
 			w.Reset()
 			w.Float32(9)
 			c.Send(id("play", "serverbound", "chunk_batch_received"), w.B)
+		case id("play", "clientbound", "container_set_slot"):
+			fmt.Printf("SETSLOT %x\n", body)
 		case id("play", "clientbound", "disconnect"):
 			return fmt.Errorf("kicked in play")
 		}

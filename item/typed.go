@@ -838,7 +838,7 @@ func readConsumeEffects(r *wire.Reader) (effects []ConsumeEffect) {
 type Consumable struct {
 	Seconds   float32
 	Animation int32
-	Sound     Sound
+	Sound     *Sound // nil: none (26.4); older clients play the eating sound
 	Particles bool
 	Effects   []ConsumeEffect
 }
@@ -848,7 +848,10 @@ func (s *Stack) SetConsumable(c *Consumable) {
 	s.set(CompConsumable, func(w *wire.Writer) {
 		w.Float32(c.Seconds)
 		w.VarInt(c.Animation)
-		writeSound(w, &c.Sound)
+		w.Bool(c.Sound != nil)
+		if c.Sound != nil {
+			writeSound(w, c.Sound)
+		}
 		w.Bool(c.Particles)
 		writeConsumeEffects(w, c.Effects)
 	})
@@ -859,7 +862,10 @@ func (s *Stack) Consumable() (*Consumable, bool) {
 	c := &Consumable{}
 	ok := s.get(CompConsumable, func(r *wire.Reader) {
 		c.Seconds, c.Animation = r.Float32(), r.VarInt()
-		c.Sound = readSound(r)
+		if r.Bool() {
+			snd := readSound(r)
+			c.Sound = &snd
+		}
 		c.Particles = r.Bool()
 		c.Effects = readConsumeEffects(r)
 	})

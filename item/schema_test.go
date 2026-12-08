@@ -15,11 +15,11 @@ import (
 // derives from Mojang's reports agree with it.
 func TestSchemaCoversAll(t *testing.T) {
 	for i, name := range componentNames {
-		if compSchemas[i] == nil {
+		if compSchemas[i] == nil && !notSynced[name] {
 			t.Errorf("%s has no wire form", name)
 		}
 	}
-	if len(schemas) != ComponentTypes {
+	if len(schemas)+len(notSynced) != ComponentTypes {
 		t.Errorf("%d wire forms for %d components", len(schemas), ComponentTypes)
 	}
 	plain := map[uint8]kind{kindVarInt: kVarInt, kindFloat: kFloat, kindBool: kBool, kindString: kString,
@@ -142,6 +142,8 @@ func (g *sampler) value(n *node, depth int) {
 		}
 	case kOnlyNew, kOldNew:
 		g.value(n.sub[0], depth)
+	case kOptNew:
+		g.value(opt(n.sub[0]), depth)
 	case kPotDecor:
 		g.value(rep(opt(nTmpl), 4), depth)
 	}
@@ -150,6 +152,9 @@ func (g *sampler) value(n *node, depth int) {
 // component writes a random component type and a value of it.
 func (g *sampler) component(depth int) {
 	t := int32(g.rnd.Intn(ComponentTypes))
+	for compSchemas[t] == nil { // not sent to clients (dispense_behavior)
+		t = int32(g.rnd.Intn(ComponentTypes))
+	}
 	if depth > 2 {
 		t = CompDamage
 	}
@@ -162,7 +167,12 @@ func (g *sampler) patch(depth int) {
 	if depth > 2 {
 		c = 0
 	}
-	types := g.rnd.Perm(ComponentTypes)[:c] // a patch has a type once
+	var types []int // a patch has a type once
+	for _, t := range g.rnd.Perm(ComponentTypes) {
+		if len(types) < c && compSchemas[t] != nil {
+			types = append(types, t)
+		}
+	}
 	removed := g.rnd.Intn(2)
 	g.w.VarInt(int32(c))
 	g.w.VarInt(int32(removed))
@@ -201,6 +211,9 @@ func TestEveryComponentRoundTrips(t *testing.T) {
 	lostAll := map[string]bool{}
 	for ct := int32(0); ct < ComponentTypes; ct++ {
 		name := componentNames[ct]
+		if compSchemas[ct] == nil {
+			continue // not sent to clients
+		}
 		converted := 0
 		for seed := int64(0); seed < 300; seed++ {
 			data := sampleValue(ct, seed)
@@ -287,11 +300,14 @@ func TestEveryComponentRoundTrips(t *testing.T) {
 	}
 }
 
+// notSynced are the components never sent to clients (no network codec in DataComponents).
+var notSynced = map[string]bool{"minecraft:dispense_behavior": true}
+
 // A stack with every raw component at once.
 func TestAllComponentsInOneStack(t *testing.T) {
 	s := Stack{Count: 1, ID: mustID(t, "minecraft:stone")}
 	for ct := int32(0); ct < ComponentTypes; ct++ {
-		if !Modeled.Has(ct) {
+		if !Modeled.Has(ct) && compSchemas[ct] != nil {
 			s.Raw = append(s.Raw, RawComponent{ct, sampleValue(ct, 7)})
 		}
 	}
@@ -369,15 +385,17 @@ func TestForms262(t *testing.T) {
 
 	// consumable: teleport_randomly has a flag more in 26.3.
 	s = Stack{}
-	s.SetConsumable(&Consumable{Seconds: 1.6, Animation: 1, Sound: Sound{Name: "minecraft:x"}, Particles: true,
+	s.SetConsumable(&Consumable{Seconds: 1.6, Animation: 1, Sound: &Sound{Name: "minecraft:x"}, Particles: true,
 		Effects: []ConsumeEffect{{Type: ConsumeTeleportRandomly, Diameter: 16, Flag: true}, {Type: ConsumeClearAllEffects}}})
 	data, _ = s.RawData(CompConsumable)
-	head := unhex(t, "3fcccccd"+"01"+"00"+"0b6d696e6563726166743a78"+"00"+"01"+"02")
+	// 26.4 has a flag before the sound (it became optional); 26.2 and 26.3 do not.
+	head := unhex(t, "3fcccccd"+"01"+"01"+"00"+"0b6d696e6563726166743a78"+"00"+"01"+"02")
+	oldHead := unhex(t, "3fcccccd"+"01"+"00"+"0b6d696e6563726166743a78"+"00"+"01"+"02")
 	if want := append(append([]byte(nil), head...), unhex(t, "03"+"41800000"+"01"+"02")...); !bytes.Equal(data, want) {
 		t.Fatalf("consumable: %x, want %x", data, want)
 	}
 	got, ok = p.rawToOld(CompConsumable, data)
-	if want := append(append([]byte(nil), head...), unhex(t, "03"+"41800000"+"02")...); !ok || !bytes.Equal(got, want) {
+	if want := append(append([]byte(nil), oldHead...), unhex(t, "03"+"41800000"+"02")...); !ok || !bytes.Equal(got, want) {
 		t.Errorf("consumable for 26.2: %x, want %x", got, want)
 	}
 	back, ok = p.rawFromOld(CompConsumable, got)
@@ -526,12 +544,12 @@ func TestTypedComponents(t *testing.T) {
 		{CompFood, func(s *Stack) { s.SetFood(Food{4, 0.3, true}) }, func(s *Stack) (any, bool) { return s.Food() },
 			Food{4, 0.3, true}, "04" + "3e99999a" + "01"},
 		{CompConsumable, func(s *Stack) {
-			s.SetConsumable(&Consumable{Seconds: 1.6, Animation: 1, Sound: Sound{ID: 700}, Particles: true,
+			s.SetConsumable(&Consumable{Seconds: 1.6, Animation: 1, Sound: &Sound{ID: 700}, Particles: true,
 				Effects: []ConsumeEffect{{Type: ConsumeApplyEffects, Effects: []Effect{{ID: 1, Amplifier: 2, Duration: 100, ShowIcon: true}}, Probability: 1},
 					{Type: ConsumeRemoveEffects, Remove: HolderSet{IDs: []int32{3, 4}}}, {Type: ConsumeClearAllEffects},
 					{Type: ConsumeTeleportRandomly, Diameter: 16}, {Type: ConsumePlaySound, Sound: Sound{Name: "a:b", HasRange: true, Range: 8}}}})
 		}, func(s *Stack) (any, bool) { return s.Consumable() },
-			&Consumable{Seconds: 1.6, Animation: 1, Sound: Sound{ID: 700}, Particles: true,
+			&Consumable{Seconds: 1.6, Animation: 1, Sound: &Sound{ID: 700}, Particles: true,
 				Effects: []ConsumeEffect{{Type: ConsumeApplyEffects, Effects: []Effect{{ID: 1, Amplifier: 2, Duration: 100, ShowIcon: true}}, Probability: 1},
 					{Type: ConsumeRemoveEffects, Remove: HolderSet{IDs: []int32{3, 4}}}, {Type: ConsumeClearAllEffects},
 					{Type: ConsumeTeleportRandomly, Diameter: 16}, {Type: ConsumePlaySound, Sound: Sound{Name: "a:b", HasRange: true, Range: 8}}}}, ""},
@@ -692,4 +710,50 @@ func TestUntrustedRawIsChecked(t *testing.T) {
 	if v, ok := s.Weapon(); !ok || v != (Weapon{2, 5}) {
 		t.Errorf("weapon %+v %v", v, ok)
 	}
+}
+
+// Random values of every component go to 26.3 and back: only consumable (an absent sound) and
+// tooltip_display (split_lines) can change on the way, everything else comes back as it was.
+func TestEveryComponentThrough263(t *testing.T) {
+	p := For(version.V777)
+	for ct := int32(0); ct < ComponentTypes; ct++ {
+		if compSchemas[ct] == nil {
+			continue
+		}
+		name := componentNames[ct]
+		for seed := int64(0); seed < 300; seed++ {
+			data := sampleValue(ct, seed)
+			old, ok := convert(ct, data, nil, p)
+			if !ok {
+				continue // an id 26.3 lacks
+			}
+			back, ok := convert(ct, old, p, nil)
+			if !ok {
+				t.Fatalf("%s seed %d: %x does not come back from 26.3", name, seed, old)
+			}
+			if again, _ := convert(ct, back, nil, p); !bytes.Equal(again, old) {
+				t.Fatalf("%s seed %d: 26.3 form not stable: %x then %x", name, seed, old, again)
+			}
+			if ct != CompConsumable && ct != CompTooltipDisplay && !nests(compSchemas[ct], 0) && !bytes.Equal(back, data) {
+				t.Fatalf("%s seed %d: %x came back as %x", name, seed, data, back)
+			}
+		}
+	}
+}
+
+// nests reports whether values of n can hold other components (stacks, exact matchers), which may
+// be a consumable or a tooltip_display.
+func nests(n *node, depth int) bool {
+	if n == nil || depth > 8 {
+		return false
+	}
+	if n.k == kTemplate || n.k == kExact || n.k == kPotDecor {
+		return true
+	}
+	for _, s := range n.sub {
+		if nests(s, depth+1) {
+			return true
+		}
+	}
+	return false
 }
