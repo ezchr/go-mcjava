@@ -3,6 +3,7 @@ package play
 import (
 	"bytes"
 	"encoding/hex"
+	"strings"
 	"testing"
 
 	"github.com/ezchr/go-mcjava/version"
@@ -63,11 +64,25 @@ func TestLayouts(t *testing.T) {
 	if len(o)-len(n) != 2*9 {
 		t.Errorf("spawn info: %s vs %s", n, o)
 	}
-	var a, b wire.Writer
+	var a, b, c wire.Writer
 	EntityPositionSync(&a, version.Newest, 1, 0, 0, 0, 1, 2, 3, true)
-	EntityPositionSync(&b, version.V776, 1, 0, 0, 0, 1, 2, 3, true)
+	EntityPositionSync(&b, version.V777, 1, 0, 0, 0, 1, 2, 3, true)
 	if len(a.B)-len(b.B) != 4 || !bytes.Equal(a.B[:len(b.B)-1], b.B[:len(b.B)-1]) {
 		t.Errorf("position sync: %x vs %x", a.B, b.B)
+	}
+	EntityPositionSync(&c, version.V776, 1, 1, 2, 3, 4, 5, 6, true)
+	want262 := "01" + "3ff0000000000000" + "4000000000000000" + "4008000000000000" +
+		strings.Repeat("0000000000000000", 3) + "40800000" + "40a00000" + "01"
+	if hex.EncodeToString(c.B) != want262 {
+		t.Errorf("26.2 position sync: %x, want %s", c.B, want262)
+	}
+	// 26.2: game modes as bytes, no previous mode as -1; 26.3: VarInts, none as 0.
+	s.GameMode = 1
+	if got := hexOf(func(w *wire.Writer) { WriteSpawnInfo(w, version.V776, s) }); !strings.Contains(got, "0000000000000000"+"01ff"+"00") {
+		t.Errorf("26.2 spawn info: %s", got)
+	}
+	if got := hexOf(func(w *wire.Writer) { WriteSpawnInfo(w, version.V777, s) }); !strings.Contains(got, "0000000000000000"+"0100"+"00") {
+		t.Errorf("26.3 spawn info: %s", got)
 	}
 	if AddEntityMotion(&a, version.V777, 1, 0, 0, 0) {
 		t.Error("add_entity_motion for 26.3")

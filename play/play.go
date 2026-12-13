@@ -15,6 +15,10 @@ import (
 // Since26_4 is the first protocol of the 26.4 layouts.
 const Since26_4 = 778
 
+// before26_3 reports whether v is 26.2 (776), whose spawn info and entity_position_sync have the
+// older layouts.
+func before26_3(v *version.Version) bool { return v != nil && v.Protocol < 777 }
+
 func newest(v *version.Version) bool { return v == nil || v.Protocol >= Since26_4 }
 
 // SpawnInfo is CommonPlayerSpawnInfo, the end of the login packet and the start of respawn.
@@ -34,15 +38,21 @@ type SpawnInfo struct {
 }
 
 // WriteSpawnInfo writes s for a client of version v (nil: the newest). 26.4 dropped the hashed
-// seed and the debug flag.
+// seed and the debug flag. 26.2 writes the game modes as bytes, the previous one -1 for none
+// (26.3 on: VarInts, the previous one an optional VarInt, 0 for none).
 func WriteSpawnInfo(w *wire.Writer, v *version.Version, s *SpawnInfo) {
 	w.VarInt(s.DimensionType)
 	w.String(s.Dimension)
 	if !newest(v) {
 		w.Int64(s.HashedSeed)
 	}
-	w.VarInt(s.GameMode)
-	w.VarInt(s.PreviousGameMode + 1) // optional: 0 none, else the id + 1
+	if before26_3(v) {
+		w.Byte(byte(s.GameMode))
+		w.Byte(byte(int8(s.PreviousGameMode)))
+	} else {
+		w.VarInt(s.GameMode)
+		w.VarInt(s.PreviousGameMode + 1) // optional: 0 none, else the id + 1
+	}
 	if !newest(v) {
 		w.Bool(s.Debug)
 	}
@@ -57,9 +67,22 @@ func WriteSpawnInfo(w *wire.Writer, v *version.Version, s *SpawnInfo) {
 }
 
 // EntityPositionSync writes entity_position_sync with a straight (linear) path to x, y, z. 26.4
-// added the head yaw after the pitch; older clients need a rotate_head for it.
+// added the head yaw after the pitch; older clients need a rotate_head for it. 26.2 has no path:
+// the position, a delta movement (written zero; the client ignores it), yaw, pitch, onGround.
 func EntityPositionSync(w *wire.Writer, v *version.Version, id int32, x, y, z float64, yaw, pitch, headYaw float32, onGround bool) {
 	w.VarInt(id)
+	if before26_3(v) {
+		w.Float64(x)
+		w.Float64(y)
+		w.Float64(z)
+		w.Float64(0)
+		w.Float64(0)
+		w.Float64(0)
+		w.Float32(yaw)
+		w.Float32(pitch)
+		w.Bool(onGround)
+		return
+	}
 	w.VarInt(0) // PositionPath.LINEAR
 	w.Float64(x)
 	w.Float64(y)
