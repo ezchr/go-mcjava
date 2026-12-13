@@ -32,6 +32,13 @@
 //	blocks (4096, index y<<8|z<<4|x):   0 single value; 1-4 linear, stored as 4 bits;
 //	                                    5-8 hashmap; anything else global
 //	biomes (64, index y<<4|z<<2|x):     0 single value; 1-3 linear; anything else global
+//	26.4 biomes (4096, as blocks):      0 single value; 1-4 linear; 5-8 hashmap (each stored
+//	                                    with the bits sent); anything else global
+//
+// 26.4 (protocol 778) gave biomes one entry per block (Strategy.createForBiomes, 4 bits per axis)
+// instead of one per 4x4x4 cell (now createForNoiseBiomes, used only by world generation). A
+// single-biome section is the same bytes in both; Encoder.CellBiomes and Decoder.CellBiomes
+// select the older form.
 //
 // Single value: VarInt id and no longs. Linear and hashmap: VarInt size + VarInt ids. Global: no
 // palette, ids stored directly with ceil(log2(registry size)) bits: 16 for the 35723 block states

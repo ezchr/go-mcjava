@@ -12,15 +12,26 @@ import (
 // palette entry and global id must be inside its registry, indirect data must index the palette,
 // and each light list must match its mask.
 type Decoder struct {
-	block, biome strategy
+	block, biome, fineBiome strategy
 
 	// LongMasks reads light masks as long arrays (see Encoder.LongMasks).
 	LongMasks bool
+	// CellBiomes reads biomes as 4x4x4 cells, the form before 26.4 (see Encoder.CellBiomes).
+	// Without it a section's biomes go to BlockBiomes, and Biomes gets the biome at the lowest
+	// corner of each cell.
+	CellBiomes bool
 }
 
-// NewDecoder returns a decoder for the given registry sizes (see NewEncoder).
+// SetProtocol sets LongMasks and CellBiomes for a body from a server of protocol p.
+func (d *Decoder) SetProtocol(p int32) {
+	d.LongMasks, d.CellBiomes = p < 777, p < 778
+}
+
+// NewDecoder returns a decoder for the given registry sizes (see NewEncoder). It reads the newest
+// (26.4) layout; SetProtocol gives an older server's.
 func NewDecoder(blockStates, biomes int) *Decoder {
-	return &Decoder{block: newStrategy(true, blockStates), biome: newStrategy(false, biomes)}
+	return &Decoder{block: newStrategy(true, false, blockStates), biome: newStrategy(false, false, biomes),
+		fineBiome: newStrategy(false, true, biomes)}
 }
 
 // Decode reads a packet body (without the packet id) into c, reusing c's slices and layouts. The
@@ -59,7 +70,17 @@ func (d *Decoder) Decode(r *wire.Reader, c *Column) error {
 		s.BlockCount = sr.Int16()
 		s.FluidCount = sr.Int16()
 		d.container(sr, &d.block, s.Blocks[:], &s.BlockLayout)
-		d.container(sr, &d.biome, s.Biomes[:], &s.BiomeLayout)
+		if d.CellBiomes {
+			d.container(sr, &d.biome, s.Biomes[:], &s.BiomeLayout)
+			s.BlockBiomes = nil
+		} else {
+			s.BlockBiomes = resize(s.BlockBiomes, SectionBlocks)
+			d.container(sr, &d.fineBiome, s.BlockBiomes, &s.BiomeLayout)
+			for i := range s.Biomes {
+				y, z, x := i>>4, i>>2&3, i&3
+				s.Biomes[i] = s.BlockBiomes[BlockIndex(x<<2, y<<2, z<<2)]
+			}
+		}
 		if sr.Err != nil {
 			fail(r, fmt.Errorf("section %d: %w", len(c.Sections)-1, sr.Err))
 			return r.Err

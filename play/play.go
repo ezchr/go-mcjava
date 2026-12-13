@@ -271,11 +271,25 @@ func WriteArgument(w *wire.Writer, v *version.Version, a Argument, flags byte) {
 // configuration phase too (26.4 on).
 func CommandsInConfiguration(v *version.Version) bool { return newest(v) }
 
+// contextKeySets are the 26.4 minecraft:context_key_set ids (a registry only 26.4 has) that the
+// parsers which gained a context in 26.4 take by default: what vanilla's commands use.
+var contextKeySets = map[string]int32{
+	"minecraft:loot_table":             2, // minecraft:chest (/loot ... loot)
+	"minecraft:loot_predicate":         3, // minecraft:command_predicate
+	"minecraft:loot_modifier":          4, // minecraft:command_modifier
+	"minecraft:slot_source":            5, // minecraft:command_slot_source
+	"minecraft:context_float_provider": 6, // minecraft:command_compute_default
+	"minecraft:context_int_provider":   6,
+}
+
 // WriteParser writes a parser given by its 26.3 command_argument_type key and its 26.3-layout
-// properties, converted for v: 26.4 split brigadier:string into three types, gave vec3 an
-// auto_center bool and renamed the brigadier types into minecraft. Use it for parsers the
-// Argument enum lacks (float, block_pos, message, operation, angle, score_holder); their
-// properties are written the same in every version.
+// properties, converted for v. 26.4 split brigadier:string into three types, renamed the
+// brigadier types into minecraft, gave vec2 and vec3 a centring bool (written true, vanilla's
+// default), gave time a min-max range instead of a minimum, gave loot_table, loot_predicate,
+// loot_modifier, slot_source and the context providers a context key set (vanilla's default for
+// each, see contextKeySets), and dropped resource_key and resource_or_tag_key (sent as resource
+// and resource_or_tag, same properties). The other parsers' properties are the same in every
+// version.
 func WriteParser(w *wire.Writer, v *version.Version, name263 string, props []byte) {
 	if v == nil {
 		v = version.Newest
@@ -285,17 +299,40 @@ func WriteParser(w *wire.Writer, v *version.Version, name263 string, props []byt
 		w.Raw(props)
 		return
 	}
+	id := func(name string) { w.VarInt(v.BuiltinID("minecraft:command_argument_type", name)) }
 	switch name263 {
 	case "brigadier:string":
 		mode := 0
 		if len(props) > 0 {
 			mode = int(props[0])
 		}
-		w.VarInt(v.BuiltinID("minecraft:command_argument_type", [...]string{"minecraft:word", "minecraft:quoted_string", "minecraft:greedy_string"}[mode%3]))
+		id([...]string{"minecraft:word", "minecraft:quoted_string", "minecraft:greedy_string"}[mode%3])
 		return
-	case "minecraft:vec3":
-		w.VarInt(v.BuiltinID("minecraft:command_argument_type", name263))
+	case "minecraft:vec3", "minecraft:vec2":
+		id(name263)
 		w.Bool(true)
+		return
+	case "minecraft:time":
+		id(name263)
+		if len(props) < 4 {
+			w.Byte(0) // no bounds
+			return
+		}
+		w.Byte(1) // a minimum, no maximum
+		w.Raw(props[:4])
+		return
+	case "minecraft:resource_key":
+		id("minecraft:resource")
+		w.Raw(props)
+		return
+	case "minecraft:resource_or_tag_key":
+		id("minecraft:resource_or_tag")
+		w.Raw(props)
+		return
+	}
+	if ctx, ok := contextKeySets[name263]; ok {
+		id(name263)
+		w.VarInt(ctx)
 		return
 	}
 	name := name263
@@ -309,9 +346,55 @@ func WriteParser(w *wire.Writer, v *version.Version, name263 string, props []byt
 // WriteAskServer writes a node suggestion type asking the server: 26.4 writes a
 // command_suggestion_type id, older versions the identifier.
 func WriteAskServer(w *wire.Writer, v *version.Version) {
+	WriteSuggestion(w, v, "minecraft:ask_server")
+}
+
+// suggestionTypes are the 26.4 minecraft:command_suggestion_type ids of the suggestion providers
+// older versions name by identifier (none of them has a payload).
+var suggestionTypes = map[string]int32{
+	"minecraft:ask_server":          0,
+	"minecraft:available_sounds":    1,
+	"minecraft:summonable_entities": 2,
+	"minecraft:post_effects":        3,
+}
+
+// WriteSuggestion writes a node suggestion type by its identifier (minecraft:ask_server,
+// available_sounds, summonable_entities, post_effects): the identifier for 26.3 and older, the
+// command_suggestion_type id for 26.4. An unknown name asks the server on 26.4.
+func WriteSuggestion(w *wire.Writer, v *version.Version, name string) {
 	if newest(v) {
-		w.VarInt(0) // minecraft:ask_server, no payload
+		w.VarInt(suggestionTypes[name])
 		return
 	}
-	w.String("minecraft:ask_server")
+	w.String(name)
+}
+
+// WriteParticle writes a ParticleOptions (the particle_type id, then its data) given in the
+// newest form: name and its 26.4 data. 26.4 gave minecraft:bubble_column_up (pop chance) and
+// minecraft:current_down (radius) a float each: older clients get them without it, and nil data
+// for a 26.4 client is vanilla's default (0.5 for both). Other particles' data is written as
+// given. false: v has no such particle (see version.Version's remap for stand-ins).
+func WriteParticle(w *wire.Writer, v *version.Version, name string, data []byte) bool {
+	if v == nil {
+		v = version.Newest
+	}
+	id := v.BuiltinID("minecraft:particle_type", name)
+	if id < 0 {
+		return false
+	}
+	w.VarInt(id)
+	switch name {
+	case "minecraft:bubble_column_up", "minecraft:current_down":
+		if !newest(v) {
+			return true
+		}
+		if len(data) < 4 {
+			w.Float32(0.5)
+			return true
+		}
+		w.Raw(data[:4])
+		return true
+	}
+	w.Raw(data)
+	return true
 }

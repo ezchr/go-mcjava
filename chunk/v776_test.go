@@ -18,9 +18,9 @@ func TestV776Captures(t *testing.T) {
 	}
 	const states776, biomes776 = 32366, 66
 	dec := NewDecoder(states776, biomes776)
-	dec.LongMasks = true
+	dec.SetProtocol(776)
 	enc := NewEncoder(states776, biomes776)
-	enc.LongMasks = true
+	enc.SetProtocol(776)
 	for _, f := range files {
 		body, err := os.ReadFile(f)
 		if err != nil {

@@ -8,7 +8,7 @@ import (
 // Sizes of the per-section arrays.
 const (
 	SectionBlocks = 4096 // block states per section, index y<<8 | z<<4 | x
-	SectionBiomes = 64   // biomes per section (4x4x4 cells), index y<<4 | z<<2 | x
+	SectionBiomes = 64   // biome cells per section (4x4x4 blocks each), index y<<4 | z<<2 | x
 	LightBytes    = 2048 // bytes in one light nibble array
 	MaxDataSize   = 2097152
 
@@ -64,7 +64,11 @@ type Section struct {
 	// waterlogged blocks).
 	FluidCount int16
 	Blocks     [SectionBlocks]uint32 // block state ids
-	Biomes     [SectionBiomes]uint32 // biome registry ids
+	Biomes     [SectionBiomes]uint32 // biome registry ids of the 4x4x4 cells
+	// BlockBiomes, when it has SectionBlocks entries (index BlockIndex), is a biome per block,
+	// which 26.4 (protocol 778) sends. Nil gives every block the biome of its cell. Older clients
+	// get the cells (Biomes) either way. Decode fills it from a 26.4 body.
+	BlockBiomes []uint32
 
 	// BlockLayout and BiomeLayout force a wire layout; nil means pick it like vanilla.
 	BlockLayout *Layout
@@ -79,7 +83,20 @@ func (s *Section) Fill(state, biome uint32) {
 	for i := range s.Biomes {
 		s.Biomes[i] = biome
 	}
+	s.BlockBiomes = nil
 	s.BlockLayout, s.BiomeLayout = nil, nil
+}
+
+// expandBiomes returns the biome of every block of s: BlockBiomes, or each block's cell in dst.
+func expandBiomes(s *Section, dst *[SectionBlocks]uint32) []uint32 {
+	if len(s.BlockBiomes) == SectionBlocks {
+		return s.BlockBiomes
+	}
+	for i := range dst {
+		y, z, x := i>>8, i>>4&15, i&15
+		dst[i] = s.Biomes[BiomeIndex(x>>2, y>>2, z>>2)]
+	}
+	return dst[:]
 }
 
 // BlockEntity is one entry of the block entity list.

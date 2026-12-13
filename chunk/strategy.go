@@ -12,15 +12,16 @@ const (
 // strategy mirrors net.minecraft.world.level.chunk.Strategy for one registry.
 type strategy struct {
 	blocks      bool
+	fine        bool  // 26.4 biomes: one per block (Strategy.createForBiomes); else 4x4x4 cells
 	size        int   // registry size
 	globalBits  uint8 // Mth.ceillog2(size)
 	entries     int   // 4096 or 64
-	maxIndirect int   // largest palette that is not global: 256 for blocks, 8 for biomes
+	maxIndirect int   // largest palette that is not global: 256 for blocks and 26.4 biomes, 8 for cells
 }
 
-func newStrategy(blocks bool, size int) strategy {
-	s := strategy{blocks: blocks, size: size, globalBits: ceilLog2(size)}
-	if blocks {
+func newStrategy(blocks, fine bool, size int) strategy {
+	s := strategy{blocks: blocks, fine: fine, size: size, globalBits: ceilLog2(size)}
+	if blocks || fine {
 		s.entries, s.maxIndirect = SectionBlocks, 256
 	} else {
 		s.entries, s.maxIndirect = SectionBiomes, 8
@@ -39,6 +40,10 @@ func (s *strategy) config(entryBits int) (storageBits uint8, k kind) {
 		case entryBits >= 1 && entryBits <= 4:
 			return 4, kindIndirect
 		case entryBits >= 5 && entryBits <= 8:
+			return uint8(entryBits), kindIndirect
+		}
+	} else if s.fine {
+		if entryBits >= 1 && entryBits <= 8 { // 1-4 linear, 5-8 hashmap, each stored as sent
 			return uint8(entryBits), kindIndirect
 		}
 	} else if entryBits >= 1 && entryBits <= 3 {

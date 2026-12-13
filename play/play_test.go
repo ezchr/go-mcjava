@@ -73,3 +73,59 @@ func TestLayouts(t *testing.T) {
 		t.Error("add_entity_motion for 26.3")
 	}
 }
+
+// Parsers whose properties changed in 26.4, from their 26.3 form (ids from the registries
+// reports: 26.4 time 58, vec2 60, loot_table 32, slot_source 50, resource 43; 26.3 time 43,
+// vec2 11, resource_key 47).
+func TestWriteParser(t *testing.T) {
+	for _, c := range []struct {
+		v     *version.Version
+		name  string
+		props string
+		want  string
+	}{
+		{version.Newest, "minecraft:time", "00000014", "3a0100000014"}, // a minimum of 20 ticks
+		{version.V777, "minecraft:time", "00000014", "2b00000014"},
+		{version.Newest, "minecraft:vec2", "", "3c01"},
+		{version.V777, "minecraft:vec2", "", "0b"},
+		{version.Newest, "minecraft:loot_table", "", "2002"},
+		{version.Newest, "minecraft:slot_source", "", "3205"},
+		{version.Newest, "minecraft:resource_key", "0b6d696e6563726166743a78", "2b0b6d696e6563726166743a78"},
+		{version.V777, "minecraft:resource_key", "0b6d696e6563726166743a78", "2f0b6d696e6563726166743a78"},
+		{version.Newest, "brigadier:float", "0100000000", "0f0100000000"},
+	} {
+		props, _ := hex.DecodeString(c.props)
+		if got := hexOf(func(w *wire.Writer) { WriteParser(w, c.v, c.name, props) }); got != c.want {
+			t.Errorf("%s %s: %s, want %s", c.v.Name, c.name, got, c.want)
+		}
+	}
+}
+
+func TestWriteSuggestion(t *testing.T) {
+	if got := hexOf(func(w *wire.Writer) { WriteSuggestion(w, version.Newest, "minecraft:summonable_entities") }); got != "02" {
+		t.Errorf("26.4: %s", got)
+	}
+	if got := hexOf(func(w *wire.Writer) { WriteSuggestion(w, version.V777, "minecraft:available_sounds") }); got != "1a"+hex.EncodeToString([]byte("minecraft:available_sounds")) {
+		t.Errorf("26.3: %s", got)
+	}
+}
+
+// bubble_column_up (84) and current_down (83) carry a float in 26.4 only; flame has no data.
+func TestWriteParticle(t *testing.T) {
+	for _, c := range []struct {
+		v    *version.Version
+		name string
+		data string
+		want string
+	}{
+		{version.Newest, "minecraft:current_down", "", "533f000000"},
+		{version.Newest, "minecraft:bubble_column_up", "3e800000", "543e800000"},
+		{version.V777, "minecraft:bubble_column_up", "3e800000", "54"},
+		{version.V777, "minecraft:flame", "", "27"},
+	} {
+		data, _ := hex.DecodeString(c.data)
+		if got := hexOf(func(w *wire.Writer) { WriteParticle(w, c.v, c.name, data) }); got != c.want {
+			t.Errorf("%s %s: %s, want %s", c.v.Name, c.name, got, c.want)
+		}
+	}
+}

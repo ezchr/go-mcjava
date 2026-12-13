@@ -37,6 +37,8 @@ func readCapture(t testing.TB, name string) []byte {
 func TestVanillaCaptures(t *testing.T) {
 	dec := NewDecoder(VanillaBlockStates, VanillaBiomes)
 	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
+	dec.SetProtocol(777) // 26.3 captures
+	enc.SetProtocol(777)
 	for _, name := range captures {
 		t.Run(name, func(t *testing.T) {
 			body := readCapture(t, name)
@@ -173,6 +175,7 @@ func TestTruncated(t *testing.T) {
 func TestPaletteChoice(t *testing.T) {
 	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
 	dec := NewDecoder(VanillaBlockStates, VanillaBiomes)
+	enc.CellBiomes, dec.CellBiomes = true, true
 	blockCases := map[int]uint8{1: 0, 2: 4, 3: 4, 16: 4, 17: 5, 32: 5, 33: 6, 64: 6, 65: 7, 128: 7, 129: 8, 256: 8, 257: 16, 4096: 16}
 	biomeCases := map[int]uint8{1: 0, 2: 1, 3: 2, 4: 2, 5: 3, 8: 3, 9: 7, 64: 7}
 	rng := rand.New(rand.NewSource(1))
@@ -338,6 +341,7 @@ func TestRoundTripRandom(t *testing.T) {
 func TestForcedLayout(t *testing.T) {
 	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
 	dec := NewDecoder(VanillaBlockStates, VanillaBiomes)
+	enc.CellBiomes, dec.CellBiomes = true, true
 	var s Section
 	s.Fill(1, plains)
 	s.BlockLayout = &Layout{Bits: 4, Palette: []uint32{air, 1}}
@@ -594,5 +598,91 @@ func BenchmarkDecodeTypical(b *testing.B) {
 		if err := dec.Decode(wire.NewReader(w.B), &c); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// 26.4 (778) biomes are a container of 4096 entries, one per block (Strategy.createForBiomes:
+// 1-4 bits linear, 5-8 hashmap, each stored with the bits sent, more is global).
+func TestBlockBiomesPaletteChoice(t *testing.T) {
+	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
+	dec := NewDecoder(VanillaBlockStates, VanillaBiomes)
+	cases := map[int]uint8{1: 0, 2: 1, 3: 2, 4: 2, 5: 3, 8: 3, 9: 4, 16: 4, 17: 5, 32: 5, 33: 6, 64: 6, 65: 7}
+	rng := rand.New(rand.NewSource(4))
+	for n, want := range cases {
+		var s Section
+		s.BlockBiomes = make([]uint32, SectionBlocks)
+		fillDistinct(rng, s.BlockBiomes, n, VanillaBiomes)
+		for i := range s.Biomes { // what a decode samples: the lowest corner of each cell
+			s.Biomes[i] = s.BlockBiomes[BlockIndex(i&3<<2, i>>4<<2, i>>2&3<<2)]
+		}
+		got := encodeAndCheck(t, enc, dec, &s)
+		if got.BiomeLayout.Bits != want || len(got.BiomeLayout.Palette) != n && want != 0 {
+			t.Errorf("%d biomes: %d bits, palette %d, want %d bits", n, got.BiomeLayout.Bits, len(got.BiomeLayout.Palette), want)
+		}
+		if !equalU32(got.BlockBiomes, s.BlockBiomes) {
+			t.Errorf("%d biomes: block biomes changed", n)
+		}
+	}
+	// A forced 7-bit layout is a hashmap palette in 26.4, not the global one.
+	var s Section
+	s.Fill(air, plains)
+	s.BiomeLayout = &Layout{Bits: 7}
+	var w wire.Writer
+	if err := enc.Encode(&w, &Column{Sections: []Section{s}}); !errors.Is(err, ErrLayout) {
+		t.Fatalf("7-bit layout without a palette: err %v", err)
+	}
+}
+
+// Cells expand to their 4x4x4 blocks for 26.4, byte for byte: two biomes, the lower half of the
+// section (cell y 0 and 1) plains, the upper one biome 7. Vanilla writes bits 1, the palette in
+// order of first appearance, then 64 longs of 64 one-bit entries (index y<<8|z<<4|x).
+func TestBlockBiomesBytes(t *testing.T) {
+	var s Section
+	s.Fill(air, plains)
+	for i := 32; i < SectionBiomes; i++ {
+		s.Biomes[i] = 7
+	}
+	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
+	var w wire.Writer
+	if err := enc.EncodeSection(&w, &s); err != nil {
+		t.Fatal(err)
+	}
+	want := []byte{0, 0, 0, 0, 0, 0} // counts, single-value air
+	want = append(want, 1, 2, plains, 7)
+	for i := 0; i < 64; i++ { // blocks y 0-7: index 0..2047, longs 0..31 all 0; upper all 1
+		if i < 32 {
+			want = append(want, 0, 0, 0, 0, 0, 0, 0, 0)
+		} else {
+			want = append(want, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff)
+		}
+	}
+	if !bytes.Equal(w.B, want) {
+		t.Fatalf("26.4 section differs at byte %d:\n got % x\nwant % x", firstDiff(w.B, want), w.B[:16], want[:16])
+	}
+
+	// The same section for 26.3: 64 cells, bits 1, one long.
+	enc.SetProtocol(777)
+	w.B = w.B[:0]
+	if err := enc.EncodeSection(&w, &s); err != nil {
+		t.Fatal(err)
+	}
+	want = []byte{0, 0, 0, 0, 0, 0, 1, 2, plains, 7, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0}
+	if !bytes.Equal(w.B, want) {
+		t.Fatalf("26.3 section: got % x, want % x", w.B, want)
+	}
+
+	// A 26.4 decode gives the blocks and samples the cells back.
+	dec := NewDecoder(VanillaBlockStates, VanillaBiomes)
+	enc.SetProtocol(778)
+	var c Column
+	w.B = w.B[:0]
+	if err := enc.Encode(&w, &Column{Sections: []Section{s}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := dec.Decode(wire.NewReader(w.B), &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Sections[0].Biomes != s.Biomes || c.Sections[0].BlockBiomes[BlockIndex(3, 8, 9)] != 7 || c.Sections[0].BlockBiomes[BlockIndex(15, 7, 0)] != plains {
+		t.Fatal("decoded biomes differ")
 	}
 }

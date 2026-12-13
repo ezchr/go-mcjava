@@ -332,7 +332,11 @@ func (l *Listener) negotiate(c *wire.Conn, ip string, deadline time.Time) (*Play
 	}
 	r := wire.NewReader(body)
 	protocol := r.VarInt()
-	host := r.String(255)
+	hostMax := 255
+	if protocol >= 778 {
+		hostMax = 1024 // 26.4 raised ClientIntentionPacket.MAX_HOST_LENGTH
+	}
+	host := r.String(hostMax)
 	port := r.Uint16()
 	intent := r.VarInt()
 	if r.Err != nil {
