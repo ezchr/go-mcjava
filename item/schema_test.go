@@ -712,8 +712,9 @@ func TestUntrustedRawIsChecked(t *testing.T) {
 	}
 }
 
-// Random values of every component go to 26.3 and back: only consumable (an absent sound) and
-// tooltip_display (split_lines) can change on the way, everything else comes back as it was.
+// Random values of every component go to 26.3 and back: only consumable and equippable (an absent
+// sound) and tooltip_display (split_lines) can change on the way, everything else comes back as it
+// was.
 func TestEveryComponentThrough263(t *testing.T) {
 	p := For(version.V777)
 	for ct := int32(0); ct < ComponentTypes; ct++ {
@@ -734,7 +735,7 @@ func TestEveryComponentThrough263(t *testing.T) {
 			if again, _ := convert(ct, back, nil, p); !bytes.Equal(again, old) {
 				t.Fatalf("%s seed %d: 26.3 form not stable: %x then %x", name, seed, old, again)
 			}
-			if ct != CompConsumable && ct != CompTooltipDisplay && !nests(compSchemas[ct], 0) && !bytes.Equal(back, data) {
+			if ct != CompConsumable && ct != CompEquippable && ct != CompTooltipDisplay && !nests(compSchemas[ct], 0) && !bytes.Equal(back, data) {
 				t.Fatalf("%s seed %d: %x came back as %x", name, seed, data, back)
 			}
 		}
@@ -742,7 +743,7 @@ func TestEveryComponentThrough263(t *testing.T) {
 }
 
 // nests reports whether values of n can hold other components (stacks, exact matchers), which may
-// be a consumable or a tooltip_display.
+// be a consumable, an equippable or a tooltip_display.
 func nests(n *node, depth int) bool {
 	if n == nil || depth > 8 {
 		return false

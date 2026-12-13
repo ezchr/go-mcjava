@@ -447,6 +447,8 @@ func (s *Stack) oldComponents(list []int32, p *Proto, stackFix bool, conv [][]by
 // valueOld writes the value of modeled component t with the version's ids.
 func (s *Stack) valueOld(w *wire.Writer, t int32, p *Proto) {
 	switch t {
+	case CompEquippable:
+		writeEquippable(w, s.Equippable, p.protocol() >= 778)
 	case CompEnchantments:
 		writeEnchantmentsOld(w, s.Enchantments, p)
 	case CompStoredEnchantments:

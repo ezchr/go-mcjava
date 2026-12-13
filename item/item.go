@@ -332,7 +332,7 @@ func (s *Stack) value(w *wire.Writer, t int32) {
 	case CompItemModel:
 		w.String(s.ItemModel)
 	case CompEquippable:
-		writeEquippable(w, s.Equippable)
+		writeEquippable(w, s.Equippable, true)
 	case CompLore:
 		w.VarInt(int32(len(s.Lore)))
 		for i := range s.Lore {
@@ -682,7 +682,7 @@ func (s *Stack) readValue(r *wire.Reader, t int32, p *Proto) {
 	case CompItemModel:
 		s.ItemModel = r.String(32767)
 	case CompEquippable:
-		s.Equippable = readEquippable(r)
+		s.Equippable = readEquippable(r, p.protocol() >= 778)
 	case CompLore:
 		n := length(r, 256, 1)
 		for range n {
@@ -925,7 +925,9 @@ func readSoundEvent(r *wire.Reader) string {
 	return id
 }
 
-func writeEquippable(w *wire.Writer, e *Equippable) {
+// writeEquippable writes the equippable component. From 26.4 (protocol 778) on the equip and
+// shearing sounds are optional, each behind a presence flag; before, they are always there.
+func writeEquippable(w *wire.Writer, e *Equippable, optSounds bool) {
 	if e == nil {
 		e = &Equippable{}
 	}
@@ -933,6 +935,9 @@ func writeEquippable(w *wire.Writer, e *Equippable) {
 	snd := e.EquipSound
 	if snd == "" {
 		snd = "minecraft:item.armor.equip_generic"
+	}
+	if optSounds {
+		w.Bool(true)
 	}
 	writeSoundEvent(w, snd)
 	w.Bool(e.Model != "")
@@ -946,12 +951,17 @@ func writeEquippable(w *wire.Writer, e *Equippable) {
 	w.Bool(e.DamageOnHurt)
 	w.Bool(e.EquipOnInteract)
 	w.Bool(e.CanBeSheared)
+	if optSounds {
+		w.Bool(true)
+	}
 	writeSoundEvent(w, "minecraft:item.shears.snip")
 }
 
-func readEquippable(r *wire.Reader) *Equippable {
+func readEquippable(r *wire.Reader, optSounds bool) *Equippable {
 	e := &Equippable{Slot: r.VarInt()}
-	e.EquipSound = readSoundEvent(r)
+	if !optSounds || r.Bool() {
+		e.EquipSound = readSoundEvent(r)
+	}
 	if r.Bool() {
 		e.Model = r.String(32767)
 	}
@@ -970,6 +980,8 @@ func readEquippable(r *wire.Reader) *Equippable {
 	}
 	e.Dispensable, e.Swappable, e.DamageOnHurt = r.Bool(), r.Bool(), r.Bool()
 	e.EquipOnInteract, e.CanBeSheared = r.Bool(), r.Bool()
-	readSoundEvent(r)
+	if !optSounds || r.Bool() {
+		readSoundEvent(r)
+	}
 	return e
 }

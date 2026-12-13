@@ -197,8 +197,10 @@ var schemas = map[string]*node{
 	"attack_range":               rep(nFloat, 6),
 	"enchantable":                nVarInt,
 	// slot, equip sound, asset, camera overlay, allowed entities, five flags, shearing sound.
-	"equippable": seq(nVarInt, nSound, opt(nString), opt(nString), opt(holderSet("entity_type")),
-		nBool, nBool, nBool, nBool, nBool, nSound),
+	// Both sounds became optional in 26.4.
+	"equippable": seq(nVarInt, optNew(778, "sound_event", nSound, "minecraft:item.armor.equip_generic"),
+		opt(nString), opt(nString), opt(holderSet("entity_type")),
+		nBool, nBool, nBool, nBool, nBool, optNew(778, "sound_event", nSound, "minecraft:item.shears.snip")),
 	"repairable":       holderSet("item"),
 	"glider":           nUnit,
 	"tooltip_style":    nString,
