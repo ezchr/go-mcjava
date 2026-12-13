@@ -157,13 +157,13 @@ var fallbacks = map[string]map[string]Fallback{
 		"minecraft:attack_animation": {Entry: "minecraft:swing_animation", Source: "override"},
 	},
 	"minecraft:entity_type": {
-		"minecraft:frostbite":         {Entry: "minecraft:zombie", Source: "override"}, // open: remapgen's table used minecraft:stray before (looks closer: an icy mob), but a stray is a skeleton: the Zombie fields a frostbite's data carries (baby, conversion) would be the wrong type there and disconnect the client. Confirm zombie?
+		"minecraft:frostbite":         {Entry: "minecraft:zombie", Source: "override"},
 		"minecraft:ice_ball":          {Entry: "minecraft:snowball", Source: "family"},
 		"minecraft:poplar_boat":       {Entry: "minecraft:birch_boat", Source: "family"},
 		"minecraft:poplar_chest_boat": {Entry: "minecraft:birch_chest_boat", Source: "family"},
 	},
 	"minecraft:item": {
-		"minecraft:abandoned_camp_map":            {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
+		"minecraft:abandoned_camp_map":            {Entry: "minecraft:filled_map", Source: "override"},
 		"minecraft:black_concrete_slab":           {Entry: "minecraft:black_concrete", Source: "override"},
 		"minecraft:black_concrete_stairs":         {Entry: "minecraft:black_concrete", Source: "override"},
 		"minecraft:black_cushion":                 {Entry: "minecraft:black_carpet", Source: "override"},
@@ -180,10 +180,10 @@ var fallbacks = map[string]map[string]Fallback{
 		"minecraft:brown_cushion":                 {Entry: "minecraft:brown_carpet", Source: "override"},
 		"minecraft:brown_wool_slab":               {Entry: "minecraft:brown_wool", Source: "override"},
 		"minecraft:brown_wool_stairs":             {Entry: "minecraft:brown_wool", Source: "override"},
-		"minecraft:buried_ancient_city_map":       {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-		"minecraft:buried_mineshaft_map":          {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-		"minecraft:buried_treasure_map":           {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-		"minecraft:buried_trial_chambers_map":     {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
+		"minecraft:buried_ancient_city_map":       {Entry: "minecraft:filled_map", Source: "override"},
+		"minecraft:buried_mineshaft_map":          {Entry: "minecraft:filled_map", Source: "override"},
+		"minecraft:buried_treasure_map":           {Entry: "minecraft:filled_map", Source: "override"},
+		"minecraft:buried_trial_chambers_map":     {Entry: "minecraft:filled_map", Source: "override"},
 		"minecraft:calcite_pillar":                {Entry: "minecraft:quartz_pillar", Source: "family"},
 		"minecraft:calcite_slab":                  {Entry: "minecraft:diorite_slab", Source: "family"},
 		"minecraft:calcite_stairs":                {Entry: "minecraft:diorite_stairs", Source: "family"},
@@ -195,8 +195,8 @@ var fallbacks = map[string]map[string]Fallback{
 		"minecraft:cyan_cushion":                  {Entry: "minecraft:cyan_carpet", Source: "override"},
 		"minecraft:cyan_wool_slab":                {Entry: "minecraft:cyan_wool", Source: "override"},
 		"minecraft:cyan_wool_stairs":              {Entry: "minecraft:cyan_wool", Source: "override"},
-		"minecraft:desert_pyramid_map":            {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-		"minecraft:desert_village_map":            {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
+		"minecraft:desert_pyramid_map":            {Entry: "minecraft:filled_map", Source: "override"},
+		"minecraft:desert_village_map":            {Entry: "minecraft:filled_map", Source: "override"},
 		"minecraft:frostbite_spawn_egg":           {Entry: "minecraft:zombie_spawn_egg", Source: "family"},
 		"minecraft:gray_concrete_slab":            {Entry: "minecraft:gray_concrete", Source: "override"},
 		"minecraft:gray_concrete_stairs":          {Entry: "minecraft:gray_concrete", Source: "override"},
@@ -211,7 +211,7 @@ var fallbacks = map[string]map[string]Fallback{
 		"minecraft:ice_ball":                      {Entry: "minecraft:snowball", Source: "override"},
 		"minecraft:ice_crystal":                   {Entry: "minecraft:amethyst_cluster", Source: "family"},
 		"minecraft:icicle":                        {Entry: "minecraft:pointed_dripstone", Source: "family"},
-		"minecraft:jungle_pyramid_map":            {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
+		"minecraft:jungle_pyramid_map":            {Entry: "minecraft:filled_map", Source: "override"},
 		"minecraft:light_blue_concrete_slab":      {Entry: "minecraft:light_blue_concrete", Source: "override"},
 		"minecraft:light_blue_concrete_stairs":    {Entry: "minecraft:light_blue_concrete", Source: "override"},
 		"minecraft:light_blue_cushion":            {Entry: "minecraft:light_blue_carpet", Source: "override"},
@@ -233,7 +233,7 @@ var fallbacks = map[string]map[string]Fallback{
 		"minecraft:magenta_wool_slab":             {Entry: "minecraft:magenta_wool", Source: "override"},
 		"minecraft:magenta_wool_stairs":           {Entry: "minecraft:magenta_wool", Source: "override"},
 		"minecraft:music_disc_flurry":             {Entry: "minecraft:music_disc_cat", Source: "override"},
-		"minecraft:ocean_monument_map":            {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
+		"minecraft:ocean_monument_map":            {Entry: "minecraft:filled_map", Source: "override"},
 		"minecraft:orange_concrete_slab":          {Entry: "minecraft:orange_concrete", Source: "override"},
 		"minecraft:orange_concrete_stairs":        {Entry: "minecraft:orange_concrete", Source: "override"},
 		"minecraft:orange_cushion":                {Entry: "minecraft:orange_carpet", Source: "override"},
@@ -249,7 +249,7 @@ var fallbacks = map[string]map[string]Fallback{
 		"minecraft:pink_cushion":                  {Entry: "minecraft:pink_carpet", Source: "override"},
 		"minecraft:pink_wool_slab":                {Entry: "minecraft:pink_wool", Source: "override"},
 		"minecraft:pink_wool_stairs":              {Entry: "minecraft:pink_wool", Source: "override"},
-		"minecraft:plains_village_map":            {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
+		"minecraft:plains_village_map":            {Entry: "minecraft:filled_map", Source: "override"},
 		"minecraft:polished_calcite":              {Entry: "minecraft:polished_diorite", Source: "family"},
 		"minecraft:polished_calcite_brick_slab":   {Entry: "minecraft:quartz_slab", Source: "family"},
 		"minecraft:polished_calcite_brick_stairs": {Entry: "minecraft:quartz_stairs", Source: "family"},
@@ -287,25 +287,25 @@ var fallbacks = map[string]map[string]Fallback{
 		"minecraft:red_shrub":                     {Entry: "minecraft:bush", Source: "family"},
 		"minecraft:red_wool_slab":                 {Entry: "minecraft:red_wool", Source: "override"},
 		"minecraft:red_wool_stairs":               {Entry: "minecraft:red_wool", Source: "override"},
-		"minecraft:savanna_village_map":           {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
+		"minecraft:savanna_village_map":           {Entry: "minecraft:filled_map", Source: "override"},
 		"minecraft:shelf_mushroom":                {Entry: "minecraft:brown_mushroom", Source: "family"},
 		"minecraft:snow_brick_slab":               {Entry: "minecraft:smooth_quartz_slab", Source: "family"},
 		"minecraft:snow_brick_stairs":             {Entry: "minecraft:smooth_quartz_stairs", Source: "family"},
 		"minecraft:snow_brick_wall":               {Entry: "minecraft:diorite_wall", Source: "family"},
 		"minecraft:snow_bricks":                   {Entry: "minecraft:snow_block", Source: "family"},
-		"minecraft:snowy_village_map":             {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
+		"minecraft:snowy_village_map":             {Entry: "minecraft:filled_map", Source: "override"},
 		"minecraft:straw_bed":                     {Entry: "minecraft:white_bed", Source: "family"},
 		"minecraft:stripped_poplar_log":           {Entry: "minecraft:stripped_birch_log", Source: "family"},
 		"minecraft:stripped_poplar_wood":          {Entry: "minecraft:stripped_birch_wood", Source: "family"},
-		"minecraft:swamp_hut_map":                 {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-		"minecraft:taiga_village_map":             {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-		"minecraft:warm_ocean_ruins_map":          {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
+		"minecraft:swamp_hut_map":                 {Entry: "minecraft:filled_map", Source: "override"},
+		"minecraft:taiga_village_map":             {Entry: "minecraft:filled_map", Source: "override"},
+		"minecraft:warm_ocean_ruins_map":          {Entry: "minecraft:filled_map", Source: "override"},
 		"minecraft:white_concrete_slab":           {Entry: "minecraft:white_concrete", Source: "override"},
 		"minecraft:white_concrete_stairs":         {Entry: "minecraft:white_concrete", Source: "override"},
 		"minecraft:white_cushion":                 {Entry: "minecraft:white_carpet", Source: "override"},
 		"minecraft:white_wool_slab":               {Entry: "minecraft:white_wool", Source: "override"},
 		"minecraft:white_wool_stairs":             {Entry: "minecraft:white_wool", Source: "override"},
-		"minecraft:woodland_mansion_map":          {Entry: "minecraft:filled_map", Source: "override"}, // open: remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
+		"minecraft:woodland_mansion_map":          {Entry: "minecraft:filled_map", Source: "override"},
 		"minecraft:yellow_concrete_slab":          {Entry: "minecraft:yellow_concrete", Source: "override"},
 		"minecraft:yellow_concrete_stairs":        {Entry: "minecraft:yellow_concrete", Source: "override"},
 		"minecraft:yellow_cushion":                {Entry: "minecraft:yellow_carpet", Source: "override"},
@@ -317,14 +317,14 @@ var fallbacks = map[string]map[string]Fallback{
 		"minecraft:flurry": {Entry: "minecraft:cat", Source: "family"},
 	},
 	"minecraft:map_decoration_type": {
-		"minecraft:abandoned_camp":  {Entry: "minecraft:red_x", Source: "override"},         // open: Which marker for the abandoned camp? (red_x proposed)
-		"minecraft:ancient_city":    {Entry: "minecraft:red_x", Source: "override"},         // open: Which marker for the ancient city? (red_x proposed)
-		"minecraft:desert_pyramid":  {Entry: "minecraft:jungle_temple", Source: "override"}, // open: Which marker for the desert pyramid map? (jungle_temple proposed)
-		"minecraft:mineshaft":       {Entry: "minecraft:red_x", Source: "override"},         // open: Which marker for the mineshaft? (red_x proposed)
-		"minecraft:ocean_ruin_warm": {Entry: "minecraft:monument", Source: "override"},      // open: Which marker for warm ocean ruins? (monument proposed)
+		"minecraft:abandoned_camp":  {Entry: "minecraft:red_x", Source: "override"},
+		"minecraft:ancient_city":    {Entry: "minecraft:red_x", Source: "override"},
+		"minecraft:desert_pyramid":  {Entry: "minecraft:jungle_temple", Source: "override"},
+		"minecraft:mineshaft":       {Entry: "minecraft:red_x", Source: "override"},
+		"minecraft:ocean_ruin_warm": {Entry: "minecraft:monument", Source: "override"},
 	},
 	"minecraft:mob_effect": {
-		"minecraft:freezing": {Entry: "minecraft:slowness", Source: "override"}, // open: Show freezing as slowness on 26.3 and older, or drop it (no icon)?
+		"minecraft:freezing": {Entry: "minecraft:slowness", Source: "override"},
 	},
 	"minecraft:particle_type": {
 		"minecraft:freezing":             {Entry: "minecraft:snowflake", Source: "override"},
@@ -333,7 +333,7 @@ var fallbacks = map[string]map[string]Fallback{
 		"minecraft:yellow_poplar_leaves": {Entry: "minecraft:cherry_leaves", Source: "override"},
 	},
 	"minecraft:potion": {
-		"minecraft:freezing":      {Entry: "minecraft:slowness", Source: "override"}, // open: Show freezing potions (and long_freezing) as slowness potions, or as water bottles (drop the contents)?
+		"minecraft:freezing":      {Entry: "minecraft:slowness", Source: "override"},
 		"minecraft:long_freezing": {Entry: "minecraft:long_slowness", Source: "family"},
 	},
 	"minecraft:sound_event": {
@@ -405,11 +405,11 @@ var fallbacks = map[string]map[string]Fallback{
 		"minecraft:music_disc.flurry":               {Entry: "minecraft:music_disc.cat", Source: "family"},
 	},
 	"minecraft:sulfur_cube_archetype": {
-		"minecraft:cold": {Entry: "minecraft:regular", Source: "override"}, // open: The cold sulfur cube as regular for 26.3?
+		"minecraft:cold": {Entry: "minecraft:regular", Source: "override"},
 	},
 	"minecraft:worldgen/biome": {
-		"minecraft:dappled_forest": {Entry: "minecraft:birch_forest", Source: "override"},    // open: dappled_forest as birch_forest (or forest)?
-		"minecraft:ice_caves":      {Entry: "minecraft:dripstone_caves", Source: "override"}, // open: ice_caves as dripstone_caves (a cave), or frozen_peaks (cold, snow)?
+		"minecraft:dappled_forest": {Entry: "minecraft:birch_forest", Source: "override"},
+		"minecraft:ice_caves":      {Entry: "minecraft:dripstone_caves", Source: "override"},
 	},
 }
 
@@ -455,7 +455,7 @@ var dropped = map[string]map[string]string{
 		"minecraft:waxed":                    "override: the older version has no such component: the item package leaves it out of the stack (a stand-in needs the same wire form)",
 	},
 	"minecraft:entity_type": {
-		"minecraft:cushion": "override: no older entity is a cushion (its class line is BlockAttachedEntity, like a leash knot); a server shows its own stand-in (Crossfly: cushion_standin.go, an interaction and a block display)", // open: Drop it (the server builds a stand-in), or send a leash knot / an interaction in its place?
+		"minecraft:cushion": "override: no older entity is a cushion (its class line is BlockAttachedEntity, like a leash knot); a server shows its own stand-in (Crossfly: cushion_standin.go, an interaction and a block display) (decided: owner 2026-12-13)",
 	},
 	"minecraft:environment_attribute": {
 		"minecraft:gameplay/creature_world_gen_spawn_probability": "registry: sent by name inside dimension and biome data, never as an id",

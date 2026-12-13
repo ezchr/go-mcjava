@@ -40,6 +40,8 @@ type entryOverride struct {
 	Why string `json:"why,omitempty"`
 	// Open marks a proposal the owner has not confirmed: the question to ask.
 	Open string `json:"open,omitempty"`
+	// Decided says who confirmed a proposal, and when ("owner 2026-12-13").
+	Decided string `json:"decided,omitempty"`
 }
 
 func loadOverrides(path string) (*overrides, error) {
@@ -58,6 +60,9 @@ func loadOverrides(path string) (*overrides, error) {
 		for e, ov := range m {
 			if (len(ov.Use) == 0) == (ov.Drop == "") {
 				bad = append(bad, reg+" "+e+": give exactly one of use and drop")
+			}
+			if ov.Open != "" && ov.Decided != "" {
+				bad = append(bad, reg+" "+e+": open and decided at once")
 			}
 		}
 	}

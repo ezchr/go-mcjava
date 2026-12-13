@@ -251,10 +251,11 @@ type overrideFile struct {
 		Drop string `json:"drop"`
 	} `json:"registries"`
 	Entries map[string]map[string]struct {
-		Use  []string `json:"use"`
-		Drop string   `json:"drop"`
-		Why  string   `json:"why"`
-		Open string   `json:"open"`
+		Use     []string `json:"use"`
+		Drop    string   `json:"drop"`
+		Why     string   `json:"why"`
+		Open    string   `json:"open"`
+		Decided string   `json:"decided"`
 	} `json:"entries"`
 	Packets map[string]string `json:"packets"`
 }
@@ -328,6 +329,9 @@ func TestOverridesNotStale(t *testing.T) {
 		for key, o := range m {
 			if (len(o.Use) == 0) == (o.Drop == "") {
 				t.Errorf("override %s %s: give exactly one of use and drop", reg, key)
+			}
+			if o.Open != "" && o.Decided != "" {
+				t.Errorf("override %s %s: open and decided at once", reg, key)
 			}
 			if !strings.Contains(key, "*") && !contains(newestEntries(reg), key) {
 				t.Errorf("override %s %s: stale, %s has no such entry (or no older version lacks it)", reg, key, Newest.Name)
@@ -470,4 +474,5 @@ func TestOpenDecisions(t *testing.T) {
 	for _, o := range open {
 		t.Log("open: " + o)
 	}
+	t.Logf("%d open decisions", len(open))
 }

@@ -124,14 +124,18 @@ func (g *gen) decideUncached(reg, entry string, old *version) *decision {
 	if ov, key, ok := g.override(reg, entry); ok {
 		g.used[reg+"|"+key] = true
 		d.Source, d.Open, d.Key = srcOverride, ov.Open, key
+		decided := ""
+		if ov.Decided != "" {
+			decided = " (decided: " + ov.Decided + ")"
+		}
 		if ov.Drop != "" {
-			d.Why = ov.Drop
+			d.Why = ov.Drop + decided
 			if reg == "minecraft:block" {
 				d.Err = "a block can't be dropped: a chunk needs a state in its place"
 			}
 			return d
 		}
-		d.Why = ov.Why
+		d.Why = ov.Why + decided
 		for _, c := range ov.Use {
 			t := g.resolve(reg, c, old)
 			if t == "" {

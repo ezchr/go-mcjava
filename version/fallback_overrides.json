@@ -3,7 +3,8 @@
     "Hand-made fallback decisions for cmd/renamegen: what a client of an older version gets in place of a newest-version entry it lacks.",
     "renamegen takes, in order: Mojang's DataFixer renames, these entries, the registry policies below, then its family heuristic.",
     "entries: registry -> entry (or a pattern with one '*', filled into the stand-ins) -> {use: [stand-ins, best first] | drop: why}, why, open.",
-    "open: a proposal the owner has not confirmed yet (the question). The test in package version fails on stale entries."
+    "open: a proposal the owner has not confirmed yet (the question). decided: who confirmed a proposal, and when.",
+    "The test in package version fails on stale entries."
   ],
   "materials": {
     "poplar": ["birch"]
@@ -72,18 +73,18 @@
       "minecraft:*_map": {
         "use": ["minecraft:filled_map"],
         "why": "26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations",
-        "open": "remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?"
+        "decided": "owner 2026-12-13"
       }
     },
     "minecraft:entity_type": {
       "minecraft:frostbite": {
         "use": ["minecraft:zombie"],
         "why": "Frostbite extends RangedZombie extends Zombie: a zombie takes Zombie's entity data fields",
-        "open": "remapgen's table used minecraft:stray before (looks closer: an icy mob), but a stray is a skeleton: the Zombie fields a frostbite's data carries (baby, conversion) would be the wrong type there and disconnect the client. Confirm zombie?"
+        "decided": "owner 2026-12-13"
       },
       "minecraft:cushion": {
         "drop": "no older entity is a cushion (its class line is BlockAttachedEntity, like a leash knot); a server shows its own stand-in (Crossfly: cushion_standin.go, an interaction and a block display)",
-        "open": "Drop it (the server builds a stand-in), or send a leash knot / an interaction in its place?"
+        "decided": "owner 2026-12-13"
       }
     },
     "minecraft:particle_type": {
@@ -94,25 +95,25 @@
       "minecraft:freezing": {
         "use": ["minecraft:slowness"],
         "why": "the HUD shows an effect that slows; the slowing itself comes with the attribute modifiers",
-        "open": "Show freezing as slowness on 26.3 and older, or drop it (no icon)?"
+        "decided": "owner 2026-12-13"
       }
     },
     "minecraft:potion": {
       "minecraft:freezing": {
         "use": ["minecraft:slowness"],
         "why": "the potion of the effect's stand-in",
-        "open": "Show freezing potions (and long_freezing) as slowness potions, or as water bottles (drop the contents)?"
+        "decided": "owner 2026-12-13"
       }
     },
     "minecraft:menu": {
       "minecraft:jukebox": {"drop": "26.3 and older jukeboxes have no screen, and a container in its place would have other slots: the server must not open one for them"}
     },
     "minecraft:map_decoration_type": {
-      "minecraft:desert_pyramid": {"use": ["minecraft:jungle_temple"], "why": "a temple", "open": "Which marker for the desert pyramid map? (jungle_temple proposed)"},
-      "minecraft:ocean_ruin_warm": {"use": ["minecraft:monument"], "why": "an ocean structure", "open": "Which marker for warm ocean ruins? (monument proposed)"},
-      "minecraft:abandoned_camp": {"use": ["minecraft:red_x"], "why": "a place marker", "open": "Which marker for the abandoned camp? (red_x proposed)"},
-      "minecraft:ancient_city": {"use": ["minecraft:red_x"], "why": "a place marker", "open": "Which marker for the ancient city? (red_x proposed)"},
-      "minecraft:mineshaft": {"use": ["minecraft:red_x"], "why": "a place marker", "open": "Which marker for the mineshaft? (red_x proposed)"}
+      "minecraft:desert_pyramid": {"use": ["minecraft:jungle_temple"], "why": "a temple", "decided": "owner 2026-12-13"},
+      "minecraft:ocean_ruin_warm": {"use": ["minecraft:monument"], "why": "an ocean structure", "decided": "owner 2026-12-13"},
+      "minecraft:abandoned_camp": {"use": ["minecraft:red_x"], "why": "a place marker", "decided": "owner 2026-12-13"},
+      "minecraft:ancient_city": {"use": ["minecraft:red_x"], "why": "a place marker", "decided": "owner 2026-12-13"},
+      "minecraft:mineshaft": {"use": ["minecraft:red_x"], "why": "a place marker", "decided": "owner 2026-12-13"}
     },
     "minecraft:data_component_type": {
       "minecraft:attack_animation": {"use": ["minecraft:swing_animation"], "why": "the same component and wire form (26.3 split interact_animation off it; item/proto.go renamedComps)"},
@@ -136,11 +137,11 @@
       "minecraft:honeycomb": {"drop": "26.3 has no waxing transformer: its clients get no block_transformer for honeycomb"}
     },
     "minecraft:worldgen/biome": {
-      "minecraft:dappled_forest": {"use": ["minecraft:birch_forest"], "why": "a forest of the trees poplar stands in for (birch)", "open": "dappled_forest as birch_forest (or forest)?"},
-      "minecraft:ice_caves": {"use": ["minecraft:dripstone_caves"], "why": "a cave biome (icicles stand in as pointed dripstone)", "open": "ice_caves as dripstone_caves (a cave), or frozen_peaks (cold, snow)?"}
+      "minecraft:dappled_forest": {"use": ["minecraft:birch_forest"], "why": "a forest of the trees poplar stands in for (birch)", "decided": "owner 2026-12-13"},
+      "minecraft:ice_caves": {"use": ["minecraft:dripstone_caves"], "why": "a cave biome (icicles stand in as pointed dripstone)", "decided": "owner 2026-12-13"}
     },
     "minecraft:sulfur_cube_archetype": {
-      "minecraft:cold": {"use": ["minecraft:regular"], "why": "the plain archetype", "open": "The cold sulfur cube as regular for 26.3?"}
+      "minecraft:cold": {"use": ["minecraft:regular"], "why": "the plain archetype", "decided": "owner 2026-12-13"}
     }
   },
   "packets": {

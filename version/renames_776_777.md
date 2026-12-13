@@ -8,32 +8,6 @@ older version gets in its place when a 26.4 server sends it, and where that choi
 registry policy there), `rename` (a likely rename) or `family` (the heuristic). *dropped* means
 the id maps to -1 and is not sent. **open** marks a proposal the owner has not confirmed.
 
-## Open decisions
-
-- `minecraft:entity_type` `minecraft:cushion` (26.2: *dropped*): Drop it (the server builds a stand-in), or send a leash knot / an interaction in its place?
-- `minecraft:item` `minecraft:ocean_monument_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:woodland_mansion_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:buried_trial_chambers_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:jungle_pyramid_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:swamp_hut_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:desert_village_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:plains_village_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:savanna_village_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:snowy_village_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:taiga_village_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:buried_treasure_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:buried_ancient_city_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:buried_mineshaft_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:desert_pyramid_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:abandoned_camp_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:item` `minecraft:warm_ocean_ruins_map` (26.2: `minecraft:filled_map`): remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?
-- `minecraft:map_decoration_type` `minecraft:abandoned_camp` (26.2: `minecraft:red_x`): Which marker for the abandoned camp? (red_x proposed)
-- `minecraft:map_decoration_type` `minecraft:ancient_city` (26.2: `minecraft:red_x`): Which marker for the ancient city? (red_x proposed)
-- `minecraft:map_decoration_type` `minecraft:desert_pyramid` (26.2: `minecraft:jungle_temple`): Which marker for the desert pyramid map? (jungle_temple proposed)
-- `minecraft:map_decoration_type` `minecraft:mineshaft` (26.2: `minecraft:red_x`): Which marker for the mineshaft? (red_x proposed)
-- `minecraft:map_decoration_type` `minecraft:ocean_ruin_warm` (26.2: `minecraft:monument`): Which marker for warm ocean ruins? (monument proposed)
-- `minecraft:worldgen/biome` `minecraft:dappled_forest` (26.2: `minecraft:birch_forest`): dappled_forest as birch_forest (or forest)?
-
 ## Summary
 
 | Registry | Kind | Ids sent | New | Removed | Renamed |
@@ -299,7 +273,7 @@ New in 26.3 (3):
 
 | Entry | 26.2 clients get | | Why |
 |---|---|---|---|
-| `minecraft:cushion` | *dropped* | override **open** | no older entity is a cushion (its class line is BlockAttachedEntity, like a leash knot); a server shows its own stand-in (Crossfly: cushion_standin.go, an interaction and a block display) **Open:** Drop it (the server builds a stand-in), or send a leash knot / an interaction in its place? |
+| `minecraft:cushion` | *dropped* | override | no older entity is a cushion (its class line is BlockAttachedEntity, like a leash knot); a server shows its own stand-in (Crossfly: cushion_standin.go, an interaction and a block display) (decided: owner 2026-12-13) |
 | `minecraft:poplar_boat` | `minecraft:birch_boat` | family | material poplar -> birch |
 | `minecraft:poplar_chest_boat` | `minecraft:birch_chest_boat` | family | material poplar -> birch |
 
@@ -432,22 +406,22 @@ New in 26.3 (121):
 | `minecraft:red_cushion` | `minecraft:red_carpet` | override | an item keeps its colour |
 | `minecraft:black_cushion` | `minecraft:black_carpet` | override | an item keeps its colour |
 | `minecraft:straw_bed` | `minecraft:white_bed` | family | the block's stand-in |
-| `minecraft:ocean_monument_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:woodland_mansion_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:buried_trial_chambers_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:jungle_pyramid_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:swamp_hut_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:desert_village_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:plains_village_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:savanna_village_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:snowy_village_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:taiga_village_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:buried_treasure_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:buried_ancient_city_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:buried_mineshaft_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:desert_pyramid_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:abandoned_camp_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
-| `minecraft:warm_ocean_ruins_map` | `minecraft:filled_map` | override **open** | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations **Open:** remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map? |
+| `minecraft:ocean_monument_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:woodland_mansion_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:buried_trial_chambers_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:jungle_pyramid_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:swamp_hut_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:desert_village_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:plains_village_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:savanna_village_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:snowy_village_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:taiga_village_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:buried_treasure_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:buried_ancient_city_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:buried_mineshaft_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:desert_pyramid_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:abandoned_camp_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
+| `minecraft:warm_ocean_ruins_map` | `minecraft:filled_map` | override | 26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations (decided: owner 2026-12-13) |
 
 ## `minecraft:loot_condition_type`
 
@@ -485,11 +459,11 @@ New in 26.3 (5):
 
 | Entry | 26.2 clients get | | Why |
 |---|---|---|---|
-| `minecraft:abandoned_camp` | `minecraft:red_x` | override **open** | a place marker **Open:** Which marker for the abandoned camp? (red_x proposed) |
-| `minecraft:ancient_city` | `minecraft:red_x` | override **open** | a place marker **Open:** Which marker for the ancient city? (red_x proposed) |
-| `minecraft:desert_pyramid` | `minecraft:jungle_temple` | override **open** | a temple **Open:** Which marker for the desert pyramid map? (jungle_temple proposed) |
-| `minecraft:mineshaft` | `minecraft:red_x` | override **open** | a place marker **Open:** Which marker for the mineshaft? (red_x proposed) |
-| `minecraft:ocean_ruin_warm` | `minecraft:monument` | override **open** | an ocean structure **Open:** Which marker for warm ocean ruins? (monument proposed) |
+| `minecraft:abandoned_camp` | `minecraft:red_x` | override | a place marker (decided: owner 2026-12-13) |
+| `minecraft:ancient_city` | `minecraft:red_x` | override | a place marker (decided: owner 2026-12-13) |
+| `minecraft:desert_pyramid` | `minecraft:jungle_temple` | override | a temple (decided: owner 2026-12-13) |
+| `minecraft:mineshaft` | `minecraft:red_x` | override | a place marker (decided: owner 2026-12-13) |
+| `minecraft:ocean_ruin_warm` | `minecraft:monument` | override | an ocean structure (decided: owner 2026-12-13) |
 
 ## `minecraft:memory_module_type`
 
@@ -583,7 +557,7 @@ New in 26.3 (1):
 
 | Entry | 26.2 clients get | | Why |
 |---|---|---|---|
-| `minecraft:dappled_forest` | `minecraft:birch_forest` | override **open** | a forest of the trees poplar stands in for (birch) **Open:** dappled_forest as birch_forest (or forest)? |
+| `minecraft:dappled_forest` | `minecraft:birch_forest` | override | a forest of the trees poplar stands in for (birch) (decided: owner 2026-12-13) |
 
 ## `minecraft:worldgen/block_state_provider`
 

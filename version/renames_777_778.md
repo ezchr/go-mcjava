@@ -8,14 +8,6 @@ older version gets in its place when a 26.4 server sends it, and where that choi
 registry policy there), `rename` (a likely rename) or `family` (the heuristic). *dropped* means
 the id maps to -1 and is not sent. **open** marks a proposal the owner has not confirmed.
 
-## Open decisions
-
-- `minecraft:entity_type` `minecraft:frostbite` (26.3: `minecraft:zombie`): remapgen's table used minecraft:stray before (looks closer: an icy mob), but a stray is a skeleton: the Zombie fields a frostbite's data carries (baby, conversion) would be the wrong type there and disconnect the client. Confirm zombie?
-- `minecraft:mob_effect` `minecraft:freezing` (26.3: `minecraft:slowness`): Show freezing as slowness on 26.3 and older, or drop it (no icon)?
-- `minecraft:potion` `minecraft:freezing` (26.3: `minecraft:slowness`): Show freezing potions (and long_freezing) as slowness potions, or as water bottles (drop the contents)?
-- `minecraft:sulfur_cube_archetype` `minecraft:cold` (26.3: `minecraft:regular`): The cold sulfur cube as regular for 26.3?
-- `minecraft:worldgen/biome` `minecraft:ice_caves` (26.3: `minecraft:dripstone_caves`): ice_caves as dripstone_caves (a cave), or frozen_peaks (cold, snow)?
-
 ## Summary
 
 | Registry | Kind | Ids sent | New | Removed | Renamed |
@@ -180,7 +172,7 @@ New in 26.4 (2):
 
 | Entry | 26.3 clients get | | 26.2 clients get | | Why |
 |---|---|---|---|---|---|
-| `minecraft:frostbite` | `minecraft:zombie` | override **open** | `minecraft:zombie` | override **open** | Frostbite extends RangedZombie extends Zombie: a zombie takes Zombie's entity data fields **Open:** remapgen's table used minecraft:stray before (looks closer: an icy mob), but a stray is a skeleton: the Zombie fields a frostbite's data carries (baby, conversion) would be the wrong type there and disconnect the client. Confirm zombie? |
+| `minecraft:frostbite` | `minecraft:zombie` | override | `minecraft:zombie` | override | Frostbite extends RangedZombie extends Zombie: a zombie takes Zombie's entity data fields (decided: owner 2026-12-13) |
 | `minecraft:ice_ball` | `minecraft:snowball` | family | `minecraft:snowball` | family | class chain: both are a throwableitemprojectile, similar name |
 
 ## `minecraft:environment_attribute`
@@ -257,7 +249,7 @@ New in 26.4 (1):
 
 | Entry | 26.3 clients get | | 26.2 clients get | | Why |
 |---|---|---|---|---|---|
-| `minecraft:freezing` | `minecraft:slowness` | override **open** | `minecraft:slowness` | override **open** | the HUD shows an effect that slows; the slowing itself comes with the attribute modifiers **Open:** Show freezing as slowness on 26.3 and older, or drop it (no icon)? |
+| `minecraft:freezing` | `minecraft:slowness` | override | `minecraft:slowness` | override | the HUD shows an effect that slows; the slowing itself comes with the attribute modifiers (decided: owner 2026-12-13) |
 
 ## `minecraft:particle_type`
 
@@ -279,7 +271,7 @@ New in 26.4 (2):
 
 | Entry | 26.3 clients get | | 26.2 clients get | | Why |
 |---|---|---|---|---|---|
-| `minecraft:freezing` | `minecraft:slowness` | override **open** | `minecraft:slowness` | override **open** | the potion of the effect's stand-in **Open:** Show freezing potions (and long_freezing) as slowness potions, or as water bottles (drop the contents)? |
+| `minecraft:freezing` | `minecraft:slowness` | override | `minecraft:slowness` | override | the potion of the effect's stand-in (decided: owner 2026-12-13) |
 | `minecraft:long_freezing` | `minecraft:long_slowness` | family | `minecraft:long_slowness` | family | the long form of the base potion's stand-in |
 
 ## `minecraft:rule_test`
@@ -368,7 +360,7 @@ New in 26.4 (1):
 
 | Entry | 26.3 clients get | | 26.2 clients get | | Why |
 |---|---|---|---|---|---|
-| `minecraft:cold` | `minecraft:regular` | override **open** | `minecraft:regular` | override **open** | the plain archetype **Open:** The cold sulfur cube as regular for 26.3? |
+| `minecraft:cold` | `minecraft:regular` | override | `minecraft:regular` | override | the plain archetype (decided: owner 2026-12-13) |
 
 ## `minecraft:worldgen/biome`
 
@@ -376,7 +368,7 @@ New in 26.4 (1):
 
 | Entry | 26.3 clients get | | 26.2 clients get | | Why |
 |---|---|---|---|---|---|
-| `minecraft:ice_caves` | `minecraft:dripstone_caves` | override **open** | `minecraft:dripstone_caves` | override **open** | a cave biome (icicles stand in as pointed dripstone) **Open:** ice_caves as dripstone_caves (a cave), or frozen_peaks (cold, snow)? |
+| `minecraft:ice_caves` | `minecraft:dripstone_caves` | override | `minecraft:dripstone_caves` | override | a cave biome (icicles stand in as pointed dripstone) (decided: owner 2026-12-13) |
 
 ## `minecraft:worldgen/density_function_type`
 

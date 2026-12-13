@@ -61,7 +61,7 @@ var fallbacks = map[string]map[string]Fallback{
 		"minecraft:long":    {Entry: "brigadier:long", Source: "override"},
 	},
 	"minecraft:entity_type": {
-		"minecraft:frostbite": {Entry: "minecraft:zombie", Source: "override"}, // open: remapgen's table used minecraft:stray before (looks closer: an icy mob), but a stray is a skeleton: the Zombie fields a frostbite's data carries (baby, conversion) would be the wrong type there and disconnect the client. Confirm zombie?
+		"minecraft:frostbite": {Entry: "minecraft:zombie", Source: "override"},
 		"minecraft:ice_ball":  {Entry: "minecraft:snowball", Source: "family"},
 	},
 	"minecraft:item": {
@@ -98,13 +98,13 @@ var fallbacks = map[string]map[string]Fallback{
 		"minecraft:flurry": {Entry: "minecraft:cat", Source: "family"},
 	},
 	"minecraft:mob_effect": {
-		"minecraft:freezing": {Entry: "minecraft:slowness", Source: "override"}, // open: Show freezing as slowness on 26.3 and older, or drop it (no icon)?
+		"minecraft:freezing": {Entry: "minecraft:slowness", Source: "override"},
 	},
 	"minecraft:particle_type": {
 		"minecraft:freezing": {Entry: "minecraft:snowflake", Source: "override"},
 	},
 	"minecraft:potion": {
-		"minecraft:freezing":      {Entry: "minecraft:slowness", Source: "override"}, // open: Show freezing potions (and long_freezing) as slowness potions, or as water bottles (drop the contents)?
+		"minecraft:freezing":      {Entry: "minecraft:slowness", Source: "override"},
 		"minecraft:long_freezing": {Entry: "minecraft:long_slowness", Source: "family"},
 	},
 	"minecraft:sound_event": {
@@ -160,10 +160,10 @@ var fallbacks = map[string]map[string]Fallback{
 		"minecraft:music_disc.flurry":               {Entry: "minecraft:music_disc.cat", Source: "family"},
 	},
 	"minecraft:sulfur_cube_archetype": {
-		"minecraft:cold": {Entry: "minecraft:regular", Source: "override"}, // open: The cold sulfur cube as regular for 26.3?
+		"minecraft:cold": {Entry: "minecraft:regular", Source: "override"},
 	},
 	"minecraft:worldgen/biome": {
-		"minecraft:ice_caves": {Entry: "minecraft:dripstone_caves", Source: "override"}, // open: ice_caves as dripstone_caves (a cave), or frozen_peaks (cold, snow)?
+		"minecraft:ice_caves": {Entry: "minecraft:dripstone_caves", Source: "override"},
 	},
 }
 
