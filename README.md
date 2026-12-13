@@ -31,6 +31,7 @@ bounds-checked, and the encoders are checked byte for byte against vanilla.
 | `textcolour` | Bedrock's colour code palette and colour gradients (`<gradient:#FF2020:&6>text</gradient>`) for either edition |
 | `cmd/javagen`, `cmd/remapgen`, `cmd/layoutgen` | Generate the `vNNN` packages and the remap tables from Mojang's reports, and the packet layouts from the server jar (see Generators) |
 | `layout` | Every packet and stream codec's wire shape per version, and the test that each layout change is handled |
+| `limits` | Every codec's length and size limits per version (`cmd/limitgen`), the limits of the client's version for go-mcjava's readers (`limits.For`), and the test that each limit change is handled |
 | `cmd/jbot`, `cmd/jbot262`, `cmd/jflat`, `cmd/chunkdiff` | Scripted test clients (26.3 and 26.2), a flat test server, and a chunk comparison tool |
 
 ## Generators
@@ -46,6 +47,7 @@ files, so a new version shows exactly what to update. Jars are never committed: 
 | `cmd/remapgen` | two `vNNN` packages | the newest -> older id tables of package `version` |
 | `cmd/latestgen` | the newest `vNNN` | package `latest` |
 | `cmd/layoutgen` | the server jar's bytecode | `vNNN/layout_gen.json`, the wire shape of every packet and stream codec, and a diff report between versions |
+| `cmd/limitgen` | the server jar's bytecode | `vNNN/limits_gen.go`, the length and size limits of every codec and the jar's limit constants, and a diff report between versions |
 | `tools/decodecheck` | the server jar, run as the client's decoder | a pass/fail decode of go-mcjava's writer fixtures (or any capture) per protocol |
 
 ### Layouts (`cmd/layoutgen`, package `layout`)
@@ -62,6 +64,42 @@ classes are inlined, and a hand-written `buf.writeVarInt` reads the same as `Byt
 `layout.Handled` does not say how go-mcjava handles it (the version-aware writer, or why none is
 needed), and when an entry there matches no difference. The reports `layout/diff_776_777.md` and
 `layout/diff_777_778.md` list every difference with go-mcjava's handling next to it.
+
+### Limits (`cmd/limitgen`, package `limits`)
+
+layoutgen leaves limits out; limitgen reads the same class files for them. It walks both sides of
+each codec (the decoder is where most limits are: `readUtf(255)`, a packet constructor reading
+its fields) and records each limit-taking call with its constant arguments as a token:
+`Utf(255)` for `ByteBufCodecs.stringUtf8(255)` or `readUtf(255)`, `list(256)`, `map(32)`,
+`ByteArray(5120)`, `Nbt(2097152,512)` for an `NbtAccounter`, `max(32767)` for a bound checked by
+hand, and so on (see package `limits`). Calls that take a default (`readUtf()`, `list()`,
+`readNbt()`, `ByteBufCodecs.holderSet`...) are resolved by reading the called method, codecs that
+refer to other codecs get their limits inlined, a token says which side checks it (`r:` the
+decoder, `w:` the encoder, neither: a stream codec, both) and, where the codec names it, the field
+(`@hostName`). The jar's named limit constants (`MAX_HOST_LENGTH`, `MAXIMUM_UNCOMPRESSED_LENGTH`...)
+are listed too. Keys are the layout keys.
+
+    go run ./cmd/limitgen -jar ~/.cache/go-mcjava/26.4/server.jar -out v778/limits_gen.go
+    go run ./cmd/limitgen -diff v777/limits_gen.go,v778/limits_gen.go -report limits/diff_777_778.md
+
+`limits.Set` is the limits go-mcjava's readers check, each field picked from the tables by a
+selector (`network.protocol.handshake.ClientIntentionPacket.STREAM_CODEC r:Utf#0` is the
+handshake's host: 255 in 26.2 and 26.3, 1024 in 26.4). The readers take them from the client's
+protocol with `limits.For(protocol)`, so they accept what that version's vanilla server accepts
+and refuse anything over it: the handshake, login, cookies, client information and known packs
+(`server`), chat and signs (`play`), chunk and light data (`chunk`), and the item components'
+lists and strings (`item`: lore, containers, charged projectiles, fireworks, block predicates,
+profiles, books, hashed stacks). Each field names its reader package, whose `versionlimits_test.go`
+probes it with `limitstest.Run`: at every supported version's limit the reader has to accept, one
+over it refuse; the frame, decompression and NBT depth bounds, which `wire`, `chunk` and `item`
+read alike for every version, have to equal each version's.
+
+`go test ./limits` fails when a limit differs between two supported versions and `limits.Handled`
+does not say how go-mcjava handles it (the `Set` field its readers take per version, or why none
+is needed: a writer-only check, a packet go-mcjava does not read), when a `Set` field differs
+with no entry naming it, and when an entry matches no difference. The reports
+`limits/diff_776_777.md` and `limits/diff_777_778.md` list every difference, the `Set` fields that
+changed first.
 
 ### Decode check (`tools/decodecheck`)
 
@@ -95,12 +133,22 @@ For a new version `V` with protocol `P` (the previous newest has protocol `O`):
     # layouts
     go run ./cmd/layoutgen -jar ~/.cache/go-mcjava/V/server.jar -out vP/layout_gen.json
     go run ./cmd/layoutgen -diff vO/layout_gen.json,vP/layout_gen.json -report layout/diff_O_P.md
+    # limits
+    go run ./cmd/limitgen -jar ~/.cache/go-mcjava/V/server.jar -out vP/limits_gen.go
+    go run ./cmd/limitgen -diff vO/limits_gen.go,vP/limits_gen.go -report limits/diff_O_P.md
 
 Then add `vP` to `layout.Supported` (layout/layout_test.go), the version to `tools/decodecheck/run.sh`
 (`jarname`) and to the fixtures (`versions` in tools/decodecheck/fixtures_test.go), and run
 `go test ./layout`. Every key it reports is a layout that changed: write or extend the
 version-aware writer, add its key to `layout.Handled` with the writer's name (or the reason none is
 needed), regenerate the report, and check the writers with `tools/decodecheck/run.sh`.
+
+For the limits, add `vP`'s table to `limits.Tables` (limits/versions.go) and run `go test ./...`.
+`go test ./limits` reports each limit that changed: if go-mcjava reads it, add a `limits.Set`
+field (or fix the selector of one whose codec moved: `A | B` picks the first that exists) and
+its probe to the reader package's `versionlimits_test.go`; then add the key to `limits.Handled`
+(`Set.Field: ...`, or the reason none is needed) and regenerate the report. A reader package's
+test fails on its own when a version's limit is one its reader does not take.
 
 ## Licence
 

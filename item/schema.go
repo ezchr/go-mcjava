@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/ezchr/go-mcjava/limits"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -73,6 +74,9 @@ type node struct {
 	def   []byte
 	since int32  // kOnlyNew, kOldNew, kOptNew: the first protocol with the newest form
 	dflt  string // kOptNew: the entry an absent value is in older versions
+	// lim, for a list or a string, is a version's limit of it (limits.Set): each version is read
+	// with its own, and a value over the target version's has no counterpart there.
+	lim func(*limits.Set) int
 }
 
 var (
@@ -94,8 +98,18 @@ func id(reg string) *node            { return &node{k: kID, reg: "minecraft:" + 
 func opt(n *node) *node              { return &node{k: kOpt, sub: []*node{n}} }
 func list(n *node) *node             { return &node{k: kList, sub: []*node{n}, max: maxList} }
 func listMax(n *node, max int) *node { return &node{k: kList, sub: []*node{n}, max: max} }
-func seq(n ...*node) *node           { return &node{k: kSeq, sub: n} }
-func rep(n *node, times int) *node   { return &node{k: kRep, sub: []*node{n}, max: times} }
+
+// listLim is a list of at most a version's limit lim of entries, strLim a string of at most its
+// limit lim of UTF-16 units.
+func listLim(n *node, lim func(*limits.Set) int) *node {
+	return &node{k: kList, sub: []*node{n}, max: maxList, lim: lim}
+}
+func strLim(lim func(*limits.Set) int) *node { return &node{k: kString, lim: lim} }
+
+// filterString is a Filterable<String> of strings of at most lim: the text and a filtered one.
+func filterString(lim func(*limits.Set) int) *node { s := strLim(lim); return seq(s, opt(s)) }
+func seq(n ...*node) *node                         { return &node{k: kSeq, sub: n} }
+func rep(n *node, times int) *node                 { return &node{k: kRep, sub: []*node{n}, max: times} }
 func holder(reg string, inline *node) *node {
 	return &node{k: kHolder, reg: "minecraft:" + reg, sub: []*node{inline}}
 }
@@ -135,11 +149,14 @@ var (
 		seq(nFloat, onlyNew(777, nBool, 0)),
 		nSound,
 	)
-	nFilterString = seq(nString, opt(nString)) // Filterable<String>: the text and a filtered one
-	nFilterText   = seq(nNBT, opt(nNBT))
-	nProperties   = listMax(seq(nString, nString, opt(nString)), 16)
-	nExplosion    = seq(nVarInt, list(nInt32), list(nInt32), nBool, nBool)
-	nEntityData   = seq(id("entity_type"), nNBT)
+	nFilterText = seq(nNBT, opt(nNBT))
+	nProperties = listLim(seq(strLim(func(s *limits.Set) int { return s.ProfilePropertyName }),
+		strLim(func(s *limits.Set) int { return s.ProfilePropertyValue }),
+		opt(strLim(func(s *limits.Set) int { return s.ProfilePropertySignature }))),
+		func(s *limits.Set) int { return s.ProfileProperties })
+	nProfileName = strLim(func(s *limits.Set) int { return s.ProfileName })
+	nExplosion   = seq(nVarInt, list(nInt32), list(nInt32), nBool, nBool)
+	nEntityData  = seq(id("entity_type"), nNBT)
 	// BlockPredicate: blocks, state properties (a value, or a range of two optional bounds), NBT,
 	// component matchers (exact values, then predicates as NBT keyed by a predicate type or a
 	// component type).
@@ -148,7 +165,7 @@ var (
 		opt(list(seq(nString, either(nString, seq(opt(nString), opt(nString)))))),
 		opt(nNBT),
 		&node{k: kExact},
-		listMax(seq(either(nVarInt, nCompT), nNBT), 64),
+		listLim(seq(either(nVarInt, nCompT), nNBT), func(s *limits.Set) int { return s.ComponentPredicates }),
 	)
 	// An inline trim material: the palette and a description; 26.2 had an asset name, overrides
 	// by armour material and the description.
@@ -173,7 +190,7 @@ var schemas = map[string]*node{
 	"damage_type":           id("damage_type"),
 	"item_name":             nNBT,
 	"item_model":            nString,
-	"lore":                  listMax(nNBT, 256),
+	"lore":                  listLim(nNBT, func(s *limits.Set) int { return s.Lore }),
 	"rarity":                nVarInt,
 	"enchantments":          list(seq(id("enchantment"), nVarInt)),
 	"can_place_on":          list(nBlockPredicate),
@@ -223,19 +240,21 @@ var schemas = map[string]*node{
 	"map_id":                  nVarInt,
 	"map_decorations":         nNBT,
 	"map_post_processing":     nVarInt,
-	"charged_projectiles":     listMax(nTmpl, 1024),
+	"charged_projectiles":     listLim(nTmpl, func(s *limits.Set) int { return s.ChargedProjectiles }),
 	"bundle_contents":         list(nTmpl),
 	"potion_contents":         seq(opt(id("potion")), opt(nInt32), list(nEffect), opt(nString)),
 	"potion_duration_scale":   nFloat,
 	"suspicious_stew_effects": list(seq(id("mob_effect"), nVarInt)),
-	"writable_book_content":   list(nFilterString),
+	"writable_book_content": listLim(filterString(func(s *limits.Set) int { return s.BookPage }),
+		func(s *limits.Set) int { return s.BookPages }),
 	// title, author, generation, pages, resolved.
-	"written_book_content": seq(nFilterString, nString, nVarInt, list(nFilterText), nBool),
-	"trim":                 seq(nTrimMaterial, holder("trim_pattern", seq(nString, nNBT, nBool))),
-	"debug_stick_state":    nNBT,
-	"entity_data":          nEntityData,
-	"bucket_entity_data":   nNBT,
-	"block_entity_data":    seq(id("block_entity_type"), nNBT),
+	"written_book_content": seq(filterString(func(s *limits.Set) int { return s.BookTitle }), nString, nVarInt,
+		list(nFilterText), nBool),
+	"trim":               seq(nTrimMaterial, holder("trim_pattern", seq(nString, nNBT, nBool))),
+	"debug_stick_state":  nNBT,
+	"entity_data":        nEntityData,
+	"bucket_entity_data": nNBT,
+	"block_entity_data":  seq(id("block_entity_type"), nNBT),
 	// An inline instrument: sound, use duration, range, durability damage (not in 26.2), description.
 	"instrument":               holder("instrument", seq(nSound, nFloat, nFloat, onlyNew(777, nVarInt, 0), nNBT)),
 	"provides_trim_material":   nTrimMaterial,
@@ -245,16 +264,16 @@ var schemas = map[string]*node{
 	"recipes":                  nNBT,
 	"lodestone_tracker":        seq(opt(seq(nString, nInt64)), nBool),
 	"firework_explosion":       nExplosion,
-	"fireworks":                seq(nVarInt, list(nExplosion)),
+	"fireworks":                seq(nVarInt, listLim(nExplosion, func(s *limits.Set) int { return s.FireworkExplosions })),
 	// A whole game profile (id, name, properties) or a partial one (name, id, properties), then
 	// the skin patch: body, cape and elytra textures and the model.
-	"profile": seq(either(seq(nUUID, nString, nProperties), seq(opt(nString), opt(nUUID), nProperties)),
+	"profile": seq(either(seq(nUUID, nProfileName, nProperties), seq(opt(nProfileName), opt(nUUID), nProperties)),
 		opt(nString), opt(nString), opt(nString), opt(nBool)),
 	"note_block_sound":    nString,
 	"banner_patterns":     list(seq(holder("banner_pattern", seq(nString, nString)), nVarInt)),
 	"base_color":          nVarInt,
 	"pot_decorations":     {k: kPotDecor},
-	"container":           listMax(opt(nTmpl), 256),
+	"container":           listLim(opt(nTmpl), func(s *limits.Set) int { return s.Container }),
 	"block_state":         list(seq(nString, nString)),
 	"bees":                list(seq(nEntityData, nVarInt, nVarInt)),
 	"sulfur_cube_content": nTmpl,
@@ -328,6 +347,22 @@ type xcode struct {
 
 func (x *xcode) same() bool { return x.from == x.to }
 
+// bounds is node n's limit in the source version and in the target's (a version without the
+// limit, 0, has the other's: the node is of one version's form).
+func (x *xcode) bounds(n *node) (from, to int) {
+	if n.lim == nil {
+		return n.max, n.max
+	}
+	from, to = n.lim(x.from.lim()), n.lim(x.to.lim())
+	if from == 0 {
+		from = to
+	}
+	if to == 0 {
+		to = from
+	}
+	return from, to
+}
+
 // has reports whether the source and the target version have the newest form of a node that
 // changed in protocol since.
 func (x *xcode) has(since int32) (from, to bool) {
@@ -397,7 +432,17 @@ func (x *xcode) walk(n *node) {
 		take(r, 1)
 		x.copy(start)
 	case kString:
-		take(r, length(r, 32767*4, 1))
+		if n.lim == nil {
+			take(r, length(r, 32767*4, 1))
+		} else {
+			from, to := x.bounds(n)
+			b := take(r, length(r, from*3, 1))
+			if u := wire.UTF16Len(b); r.Err == nil && u > from {
+				fail(r, fmt.Errorf("%w: string longer than %d", ErrInvalid, from))
+			} else if u > to {
+				x.lost = true
+			}
+		}
 		x.copy(start)
 	case kUUID:
 		take(r, 16)
@@ -418,7 +463,11 @@ func (x *xcode) walk(n *node) {
 			}
 		}
 	case kList:
-		c := length(r, n.max, 0)
+		from, to := x.bounds(n)
+		c := length(r, from, 0)
+		if c > to {
+			x.lost = true
+		}
 		x.copy(start)
 		for i := 0; i < c && r.Err == nil; i++ {
 			before := r.Off
@@ -635,7 +684,7 @@ func (x *xcode) patch() {
 func (x *xcode) potDecorations() {
 	r := x.r
 	four := rep(opt(nTmpl), 4)
-	old := listMax(id("item"), 4)
+	old := listLim(id("item"), func(s *limits.Set) int { return s.PotDecorations })
 	from, to := x.has(777)
 	switch {
 	case from && to:
@@ -657,7 +706,7 @@ func (x *xcode) potDecorations() {
 	case x.w == nil:
 		x.walk(old)
 	default: // from the old form
-		c := length(r, 4, 1)
+		c := length(r, x.from.lim().PotDecorations, 1)
 		for i := range 4 {
 			if i >= c {
 				x.w.Byte(0)

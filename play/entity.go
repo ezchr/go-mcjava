@@ -141,8 +141,9 @@ func ReadSignUpdate(r *wire.Reader, v *version.Version) (x, y, z int, lines [4]s
 	if before26_3(v) {
 		front = r.Bool()
 	}
+	lim := limitsOf(v).SignLine
 	for i := range lines {
-		lines[i] = r.String(384) // vanilla's limit, in UTF-16 units
+		lines[i] = r.String(lim)
 	}
 	if !before26_3(v) {
 		front = r.VarInt() == 1

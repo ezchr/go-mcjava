@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ezchr/go-mcjava/limits"
 	v777 "github.com/ezchr/go-mcjava/v777"
 	"github.com/ezchr/go-mcjava/wire"
 )
@@ -64,7 +65,7 @@ func signedHex(digest []byte) string {
 }
 
 // authenticate runs the encryption handshake and checks the login with the session server.
-func (l *Listener) authenticate(c *wire.Conn, name string, deadline time.Time) (Profile, error) {
+func (l *Listener) authenticate(c *wire.Conn, name string, deadline time.Time, _ *limits.Set) (Profile, error) {
 	var token [4]byte
 	rand.Read(token[:])
 	var w wire.Writer

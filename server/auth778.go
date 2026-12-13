@@ -9,13 +9,14 @@ import (
 	"net"
 	"time"
 
+	"github.com/ezchr/go-mcjava/limits"
 	v778 "github.com/ezchr/go-mcjava/v778"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
 // authenticate778 is the Java 26.4 (778) online login: the X25519 key exchange (keyexchange.go),
 // the session server check, then apply_options turns encryption on.
-func (l *Listener) authenticate778(c *wire.Conn, name string, deadline time.Time) (Profile, error) {
+func (l *Listener) authenticate778(c *wire.Conn, name string, deadline time.Time, lim *limits.Set) (Profile, error) {
 	priv, err := newKexKey()
 	if err != nil {
 		return Profile{}, err
@@ -38,14 +39,9 @@ func (l *Listener) authenticate778(c *wire.Conn, name string, deadline time.Time
 	if id != v778.ServerboundLoginKey {
 		return Profile{}, fmt.Errorf("login: expected key, got %#x", id)
 	}
-	r := wire.NewReader(body)
-	peerKey := r.ByteArray(256 + 128)
-	sig := r.Rest()
-	if r.Err != nil {
-		return Profile{}, r.Err
-	}
-	if len(sig) != 32 {
-		return Profile{}, errors.New("login: bad key signature length")
+	peerKey, sig, err := readKey(body, lim)
+	if err != nil {
+		return Profile{}, err
 	}
 	peer, err := x25519Decode(peerKey)
 	if err != nil {

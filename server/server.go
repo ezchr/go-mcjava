@@ -24,6 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/ezchr/go-mcjava/limits"
 	"github.com/ezchr/go-mcjava/text"
 	v777 "github.com/ezchr/go-mcjava/v777"
 	v778 "github.com/ezchr/go-mcjava/v778"
@@ -330,18 +331,11 @@ func (l *Listener) negotiate(c *wire.Conn, ip string, deadline time.Time) (*Play
 	if id != v778.ServerboundHandshakeIntention {
 		return nil, fmt.Errorf("expected handshake, got packet %#x", id)
 	}
-	r := wire.NewReader(body)
-	protocol := r.VarInt()
-	hostMax := 255
-	if protocol >= 778 {
-		hostMax = 1024 // 26.4 raised ClientIntentionPacket.MAX_HOST_LENGTH
+	h, err := readHandshake(body)
+	if err != nil {
+		return nil, err
 	}
-	host := r.String(hostMax)
-	port := r.Uint16()
-	intent := r.VarInt()
-	if r.Err != nil {
-		return nil, r.Err
-	}
+	protocol, host, port, intent := h.protocol, h.host, h.port, h.intent
 	transferred := intent == 3
 	switch intent {
 	case 1:
@@ -474,11 +468,10 @@ func (l *Listener) login(c *wire.Conn, deadline time.Time, transferred bool, ver
 	if id != v778.ServerboundLoginHello {
 		return Profile{}, "", fmt.Errorf("login: expected hello, got %#x", id)
 	}
-	r := wire.NewReader(body)
-	name := r.String(16)
-	r.UUID()
-	if r.Err != nil {
-		return Profile{}, "", r.Err
+	lim := limits.For(ver.Protocol)
+	name, err := readHello(body, lim)
+	if err != nil {
+		return Profile{}, "", err
 	}
 	if !validName(name) {
 		l.loginDisconnect(c, "Invalid player name")
@@ -496,7 +489,7 @@ func (l *Listener) login(c *wire.Conn, deadline time.Time, transferred bool, ver
 		if newLogin {
 			auth = l.authenticate778
 		}
-		if prof, err = auth(c, name, deadline); err != nil {
+		if prof, err = auth(c, name, deadline, lim); err != nil {
 			// A cracked client using a premium name usually just closes the connection at the
 			// encryption request: worth an info line.
 			l.cfg.Log.Info("java login refused: Mojang login failed", "name", name, "addr", c.NetConn().RemoteAddr().String(), "err", err)
@@ -506,7 +499,7 @@ func (l *Listener) login(c *wire.Conn, deadline time.Time, transferred bool, ver
 
 	prof.Transferred = transferred
 	for _, key := range l.cfg.LoginCookies {
-		v, ok, err := requestCookie(c, key)
+		v, ok, err := requestCookie(c, key, lim)
 		if err != nil {
 			return Profile{}, "", err
 		}
@@ -607,6 +600,7 @@ func forwardedLocal(addr string) bool {
 // Protocol Error" (Registry Loading). local is kept for callers' logging.
 func (l *Listener) configure(c *wire.Conn, ver *version.Version, local bool) (ClientInfo, error) {
 	var info ClientInfo
+	lim := limits.For(ver.Protocol)
 	var w wire.Writer
 	w.String("minecraft:brand")
 	w.String(l.cfg.Brand)
@@ -636,11 +630,7 @@ func (l *Listener) configure(c *wire.Conn, ver *version.Version, local bool) (Cl
 		r := wire.NewReader(body)
 		switch ver.ServerboundConfig(id) {
 		case v778.ServerboundConfigurationClientInformation:
-			info = ClientInfo{
-				Locale: r.String(16), ViewDistance: r.Int8(), ChatMode: r.VarInt(), ChatColours: r.Bool(),
-				SkinParts: r.Byte(), MainHand: r.VarInt(), TextFiltering: r.Bool(), AllowListing: r.Bool(),
-				ParticleStatus: r.VarInt(),
-			}
+			info = readClientInfo(r, lim)
 			if r.Err != nil {
 				return info, fmt.Errorf("client_information: %w", r.Err)
 			}
@@ -650,13 +640,13 @@ func (l *Listener) configure(c *wire.Conn, ver *version.Version, local bool) (Cl
 				// registry again.
 				return info, errors.New("select_known_packs: sent twice")
 			}
-			n := int(r.VarInt())
-			if n < 0 || n > 64 { // vanilla's limit
-				return info, fmt.Errorf("select_known_packs: %d packs", n)
+			known, err := readKnownPacks(r, lim)
+			if err != nil {
+				return info, fmt.Errorf("select_known_packs: %w", err)
 			}
 			core := false
-			for j := 0; j < n && r.Err == nil; j++ {
-				ns, pid, pv := r.String(32767), r.String(32767), r.String(32767)
+			for _, kp := range known {
+				ns, pid, pv := kp.namespace, kp.id, kp.version
 				// The release or one of its patches (26.2, 26.2.1): the same protocol has the same
 				// registries. An exact match left a patched client (Lunar on 26.2) without any of
 				// our resource packs.
@@ -669,9 +659,6 @@ func (l *Listener) configure(c *wire.Conn, ver *version.Version, local bool) (Cl
 						l.cfg.Log.Info("java known core pack", "client", pv, "server", ver.Name)
 					}
 				}
-			}
-			if r.Err != nil {
-				return info, fmt.Errorf("select_known_packs: %w", r.Err)
 			}
 			// Without the core pack the client can't fill in the entries we send by name only, so it
 			// gets vanilla's registries with their data, as vanilla does.
@@ -885,7 +872,7 @@ func (rp *ResourcePack) push() []byte {
 
 // requestCookie asks the client for the cookie key during login and reads its answer (ok false:
 // it has none).
-func requestCookie(c *wire.Conn, key string) ([]byte, bool, error) {
+func requestCookie(c *wire.Conn, key string, lim *limits.Set) ([]byte, bool, error) {
 	var w wire.Writer
 	w.String(key)
 	if err := c.Send(v778.ClientboundLoginCookieRequest, w.B); err != nil {
@@ -898,21 +885,12 @@ func requestCookie(c *wire.Conn, key string) ([]byte, bool, error) {
 	if id != v778.ServerboundLoginCookieResponse {
 		return nil, false, fmt.Errorf("login: expected cookie_response, got %#x", id)
 	}
-	r := wire.NewReader(body)
-	got := r.String(32767)
-	has := r.Bool()
-	if r.Err != nil {
-		return nil, false, r.Err
+	got, has, v, err := readCookieResponse(body, lim)
+	if err != nil {
+		return nil, false, fmt.Errorf("login: bad cookie response: %w", err)
 	}
 	if got != key {
 		return nil, false, fmt.Errorf("login: cookie %q answered for %q", got, key)
 	}
-	if !has {
-		return nil, false, nil
-	}
-	v := append([]byte(nil), r.ByteArray(5120)...) // the packet buffer is reused
-	if r.Err != nil {
-		return nil, false, fmt.Errorf("login: bad cookie payload: %w", r.Err)
-	}
-	return v, true, nil
+	return v, has, nil
 }

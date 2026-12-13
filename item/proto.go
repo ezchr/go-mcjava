@@ -4,6 +4,7 @@ import (
 	"math/bits"
 	"sync"
 
+	"github.com/ezchr/go-mcjava/limits"
 	v776 "github.com/ezchr/go-mcjava/v776"
 	v777 "github.com/ezchr/go-mcjava/v777"
 	v778 "github.com/ezchr/go-mcjava/v778"
@@ -228,6 +229,9 @@ func newProto(v *version.Version) *Proto {
 
 // NewestProtocol is the protocol of the newest version, the one stacks hold the ids of.
 const NewestProtocol = 778
+
+// lim is the limits of p's version (nil: the newest).
+func (p *Proto) lim() *limits.Set { return limits.For(p.protocol()) }
 
 // protocol is the protocol of p's version (nil: the newest).
 func (p *Proto) protocol() int32 {

@@ -5,6 +5,7 @@ import (
 	"math/bits"
 	"slices"
 
+	"github.com/ezchr/go-mcjava/limits"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -55,7 +56,7 @@ func (d *Decoder) Decode(r *wire.Reader, c *Column) error {
 		}
 	}
 
-	data := r.ByteArray(MaxDataSize)
+	data := d.readData(r)
 	if r.Err != nil {
 		return r.Err
 	}
@@ -112,6 +113,11 @@ func (d *Decoder) Decode(r *wire.Reader, c *Column) error {
 	return r.Err
 }
 
+// readData reads the section data array, of at most the server version's limit.
+func (d *Decoder) readData(r *wire.Reader) []byte {
+	return r.ByteArray(limits.For(d.protocol).ChunkData)
+}
+
 func (d *Decoder) light(r *wire.Reader, c *Column) {
 	read := func() []byte { return r.ByteArray(r.Len()) }
 	if d.longMasks {
@@ -128,12 +134,21 @@ func (d *Decoder) light(r *wire.Reader, c *Column) {
 	for _, m := range [4][]byte{sky, block, emptySky, emptyBlock} {
 		n = max(n, maskLen(m))
 	}
-	c.SkyLight = lightFromMasks(r, c.SkyLight, n, sky, emptySky)
-	c.BlockLight = lightFromMasks(r, c.BlockLight, n, block, emptyBlock)
+	c.SkyLight = d.lightFromMasks(r, c.SkyLight, n, sky, emptySky)
+	c.BlockLight = d.lightFromMasks(r, c.BlockLight, n, block, emptyBlock)
+}
+
+// readLight reads a light array: at most the server version's limit, and exactly LightBytes.
+func (d *Decoder) readLight(r *wire.Reader) []byte {
+	b := r.ByteArray(limits.For(d.protocol).LightData)
+	if r.Err == nil && len(b) != LightBytes {
+		fail(r, fmt.Errorf("%w: array of %d bytes", ErrLight, len(b)))
+	}
+	return b[:len(b):len(b)]
 }
 
 // lightFromMasks sets the states from the masks and reads one array list.
-func lightFromMasks(r *wire.Reader, ls []Light, n int, mask, empty []byte) []Light {
+func (d *Decoder) lightFromMasks(r *wire.Reader, ls []Light, n int, mask, empty []byte) []Light {
 	ls = resize(ls, n)
 	for i := range ls {
 		in, ie := bitSet(mask, i), bitSet(empty, i)
@@ -162,11 +177,7 @@ func lightFromMasks(r *wire.Reader, ls []Light, n int, mask, empty []byte) []Lig
 			break
 		}
 		if ls[i].State == LightData {
-			b := r.ByteArray(LightBytes)
-			if r.Err == nil && len(b) != LightBytes {
-				fail(r, fmt.Errorf("%w: section %d array of %d bytes", ErrLight, i, len(b)))
-			}
-			ls[i].Data = b[:len(b):len(b)]
+			ls[i].Data = d.readLight(r)
 		}
 	}
 	return ls

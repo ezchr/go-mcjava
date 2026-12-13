@@ -166,7 +166,7 @@ func serve(p *server.Player, chunk []byte, radius int, logger *slog.Logger) {
 		case v778.ServerboundPlayPlayerLoaded:
 			logger.Info("player loaded")
 		case v778.ServerboundPlayChat:
-			logger.Info("chat", "msg", r.String(256))
+			logger.Info("chat", "msg", play.ReadChatMessage(r, p.Version))
 		}
 	}
 }

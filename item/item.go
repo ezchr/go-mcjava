@@ -684,7 +684,7 @@ func (s *Stack) readValue(r *wire.Reader, t int32, p *Proto) {
 	case CompEquippable:
 		s.Equippable = readEquippable(r, p.protocol() >= 778)
 	case CompLore:
-		n := length(r, 256, 1)
+		n := length(r, p.lim().Lore, 1)
 		for range n {
 			s.Lore = append(s.Lore, Text{})
 			readText(r, &s.Lore[len(s.Lore)-1])
@@ -823,12 +823,13 @@ func (h *HashedStack) DecodeFor(r *wire.Reader, p *Proto) {
 		h.ID = mapID(p.itemsIn, h.ID)
 	}
 	h.Count = r.VarInt()
-	n := length(r, 256, 5)
+	lim := p.lim()
+	n := length(r, lim.HashedComponents, 5)
 	for range n {
 		r.VarInt()
 		r.Int32()
 	}
-	n = length(r, 256, 1)
+	n = length(r, lim.HashedRemoved, 1)
 	for range n {
 		r.VarInt()
 	}

@@ -3,6 +3,7 @@ package item
 import (
 	"fmt"
 
+	"github.com/ezchr/go-mcjava/limits"
 	"github.com/ezchr/go-mcjava/wire"
 )
 
@@ -292,22 +293,23 @@ func (s *Stack) SetProfile(p *Profile) {
 // Profile is the stack's profile component.
 func (s *Stack) Profile() (*Profile, bool) {
 	p := &Profile{}
+	lim := limits.Newest() // a stack holds the newest form
 	ok := s.get(CompProfile, func(r *wire.Reader) {
 		if p.Complete = r.Bool(); p.Complete {
 			p.ID, p.HasID = r.UUID(), true
-			p.Name = r.String(16)
+			p.Name = r.String(lim.ProfileName)
 		} else {
 			if r.Bool() {
-				p.Name = r.String(16)
+				p.Name = r.String(lim.ProfileName)
 			}
 			if p.HasID = r.Bool(); p.HasID {
 				p.ID = r.UUID()
 			}
 		}
-		for n := length(r, 16, 2); n > 0 && r.Err == nil; n-- {
-			pr := ProfileProperty{Name: r.String(64), Value: r.String(32767)}
+		for n := length(r, lim.ProfileProperties, 2); n > 0 && r.Err == nil; n-- {
+			pr := ProfileProperty{Name: r.String(lim.ProfilePropertyName), Value: r.String(lim.ProfilePropertyValue)}
 			if pr.HasSignature = r.Bool(); pr.HasSignature {
-				pr.Signature = r.String(1024)
+				pr.Signature = r.String(lim.ProfilePropertySignature)
 			}
 			p.Properties = append(p.Properties, pr)
 		}
@@ -454,7 +456,7 @@ func (s *Stack) SetFireworks(f Fireworks) {
 func (s *Stack) Fireworks() (f Fireworks, ok bool) {
 	ok = s.get(CompFireworks, func(r *wire.Reader) {
 		f.FlightDuration = r.VarInt()
-		for n := length(r, 256, 4); n > 0 && r.Err == nil; n-- {
+		for n := length(r, limits.Newest().FireworkExplosions, 4); n > 0 && r.Err == nil; n-- {
 			f.Explosions = append(f.Explosions, readExplosion(r))
 		}
 	})
@@ -498,8 +500,9 @@ func (s *Stack) SetWritableBook(pages []BookPage) {
 // WritableBook is the stack's writable_book_content component.
 func (s *Stack) WritableBook() (pages []BookPage, ok bool) {
 	ok = s.get(CompWritableBookContent, func(r *wire.Reader) {
-		for n := length(r, maxList, 2); n > 0 && r.Err == nil; n-- {
-			pages = append(pages, readFilterString(r, 32767))
+		lim := limits.Newest()
+		for n := length(r, lim.BookPages, 2); n > 0 && r.Err == nil; n-- {
+			pages = append(pages, readFilterString(r, lim.BookPage))
 		}
 	})
 	return pages, ok
@@ -546,7 +549,7 @@ func (s *Stack) SetWrittenBook(b *WrittenBook) {
 func (s *Stack) WrittenBook() (*WrittenBook, bool) {
 	b := &WrittenBook{}
 	ok := s.get(CompWrittenBookContent, func(r *wire.Reader) {
-		b.Title = readFilterString(r, 32)
+		b.Title = readFilterString(r, limits.Newest().BookTitle)
 		b.Author = r.String(32767)
 		b.Generation = r.VarInt()
 		for n := length(r, maxList, 2); n > 0 && r.Err == nil; n-- {
@@ -616,7 +619,7 @@ func (s *Stack) SetContainer(slots []Stack) {
 // Container is the stack's container component.
 func (s *Stack) Container() (slots []Stack, ok bool) {
 	ok = s.get(CompContainer, func(r *wire.Reader) {
-		for n := length(r, 256, 1); n > 0 && r.Err == nil; n-- {
+		for n := length(r, limits.Newest().Container, 1); n > 0 && r.Err == nil; n-- {
 			slots = append(slots, Stack{})
 			if r.Bool() {
 				slots[len(slots)-1].decodeTemplate(r)
@@ -644,7 +647,7 @@ func (s *Stack) SetChargedProjectiles(stacks []Stack) {
 
 // ChargedProjectiles is the stack's charged_projectiles component.
 func (s *Stack) ChargedProjectiles() (stacks []Stack, ok bool) {
-	ok = s.get(CompChargedProjectiles, func(r *wire.Reader) { stacks = readTemplates(r, 1024) })
+	ok = s.get(CompChargedProjectiles, func(r *wire.Reader) { stacks = readTemplates(r, limits.Newest().ChargedProjectiles) })
 	return stacks, ok
 }
 
@@ -1014,7 +1017,7 @@ type BlockPredicate struct {
 // noMatchers is the encoding of no component matchers: no exact values, no predicates.
 var noMatchers = []byte{0, 0}
 
-var nMatchers = seq(&node{k: kExact}, listMax(seq(either(nVarInt, nCompT), nNBT), 64))
+var nMatchers = seq(&node{k: kExact}, listLim(seq(either(nVarInt, nCompT), nNBT), func(s *limits.Set) int { return s.ComponentPredicates }))
 
 func writeBlockPredicates(w *wire.Writer, preds []BlockPredicate) {
 	w.VarInt(int32(len(preds)))
