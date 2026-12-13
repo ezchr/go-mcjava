@@ -41,3 +41,29 @@ func TestEntityDataFields(t *testing.T) {
 		t.Error("serializer ids")
 	}
 }
+
+func TestEntityTypeClasses(t *testing.T) {
+	for _, v := range All {
+		if c := v.EntityTypeClasses("minecraft:zombie_villager"); len(c) < 3 || c[0] != "zombievillager" || c[1] != "zombie" || c[len(c)-1] != "entity" {
+			t.Errorf("%s zombie_villager: %v", v.Name, c)
+		}
+		if _, _, ok := v.EntityDataFieldFor("minecraft:zombie_villager", "Zombie", "DATA_BABY_ID"); !ok {
+			t.Errorf("%s: a zombie villager is a zombie", v.Name)
+		}
+		if _, _, ok := v.EntityDataFieldFor("pig", "Zombie", "DATA_BABY_ID"); ok {
+			t.Errorf("%s: a pig is no zombie", v.Name)
+		}
+		if i, _, ok := v.EntityDataFieldFor("minecraft:text_display", "TextDisplay", "DATA_TEXT_ID"); !ok || i != 23 {
+			t.Errorf("%s: text display text %d %v", v.Name, i, ok)
+		}
+		if _, _, ok := v.EntityDataFieldFor("minecraft:item_display", "TextDisplay", "DATA_TEXT_ID"); ok {
+			t.Errorf("%s: an item display has no text", v.Name)
+		}
+		if !v.EntityTypeHasClass("minecraft:player", "Avatar") || v.EntityTypeHasClass("minecraft:player", "Mob") {
+			t.Errorf("%s: player classes %v", v.Name, v.EntityTypeClasses("player"))
+		}
+	}
+	if V776.EntityTypeClasses("minecraft:cushion") != nil || Newest.EntityTypeClasses("minecraft:cushion") == nil {
+		t.Error("cushion: 26.3 on")
+	}
+}

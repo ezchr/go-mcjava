@@ -7,7 +7,9 @@
 //	javap -c -p -cp <classes dir> net.minecraft.network.syncher.EntityDataSerializers |
 //	  grep -B1 'Method registerSerializer' | grep getstatic | sed -E 's/.*Field ([A-Z_0-9]+):.*/\1/' > serializers.txt
 //
-//	go run ./cmd/entitydatagen -fields fields.json -serializers serializers.txt -pkg v778 -o v778/entitydata_gen.go
+//	python3 ec.py <classes dir> > types.json    # each entity type's class chain (ec.py, next to this file)
+//
+//	go run ./cmd/entitydatagen -fields fields.json -serializers serializers.txt -types types.json -pkg v778 -o v778/entitydata_gen.go
 package main
 
 import (
@@ -25,6 +27,7 @@ import (
 func main() {
 	fields := flag.String("fields", "", "ed.py output")
 	sers := flag.String("serializers", "", "serializer names in registration order, one per line")
+	typesFile := flag.String("types", "", "ec.py output: entity type -> class chain")
 	pkg := flag.String("pkg", "", "package name")
 	out := flag.String("o", "", "output file")
 	flag.Parse()
@@ -69,6 +72,32 @@ func main() {
 			fmt.Fprintf(&b, "\t\t%q: {%d, %q},\n", f[0], int(f[2].(float64)), f[1])
 		}
 		b.WriteString("\t},\n")
+	}
+	b.WriteString("}\n")
+	traw, err := os.ReadFile(*typesFile)
+	if err != nil {
+		log.Fatal(err)
+	}
+	var types map[string][]string
+	if err := json.Unmarshal(traw, &types); err != nil {
+		log.Fatal(err)
+	}
+	tkeys := make([]string, 0, len(types))
+	for k := range types {
+		tkeys = append(tkeys, k)
+	}
+	sort.Strings(tkeys)
+	b.WriteString("\n// EntityTypeClasses are the classes of each entity type: its own class, then its superclasses up to\n// Entity, by the same keys as EntityData. A type has only the data fields these classes declare.\n")
+	b.WriteString("var EntityTypeClasses = map[string][]string{\n")
+	for _, k := range tkeys {
+		fmt.Fprintf(&b, "\t%q: {", k)
+		for i, c := range types[k] {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			fmt.Fprintf(&b, "%q", c)
+		}
+		b.WriteString("},\n")
 	}
 	b.WriteString("}\n")
 	src, err := format.Source(b.Bytes())

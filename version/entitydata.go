@@ -20,6 +20,9 @@ type entityDataField struct {
 type entityDataTable struct {
 	classes map[string]map[string]entityDataField
 	sers    map[string]int32
+	canon   map[string]string          // a class key or alias ("textdisplay") -> its class key
+	types   map[string]map[string]bool // entity type -> the class keys of its chain
+	chains  map[string][]string
 }
 
 var entityDataTables = map[int32]*entityDataTable{}
@@ -27,8 +30,16 @@ var entityDataTables = map[int32]*entityDataTable{}
 func addEntityData[F ~struct {
 	Index      byte
 	Serializer string
-}](protocol int32, sers []string, classes map[string]map[string]F) {
-	t := &entityDataTable{classes: map[string]map[string]entityDataField{}, sers: map[string]int32{}}
+}](protocol int32, sers []string, classes map[string]map[string]F, types map[string][]string) {
+	t := &entityDataTable{classes: map[string]map[string]entityDataField{}, sers: map[string]int32{},
+		canon: map[string]string{}, types: map[string]map[string]bool{}, chains: types}
+	for typ, chain := range types {
+		m := map[string]bool{}
+		for _, c := range chain {
+			m[c] = true
+		}
+		t.types[typ] = m
+	}
 	for i, s := range sers {
 		t.sers[s] = int32(i)
 	}
@@ -42,17 +53,19 @@ func addEntityData[F ~struct {
 			m[name] = entityDataField{g.Index, g.Serializer}
 		}
 		t.classes[class] = m
+		t.canon[class] = class
 		if i := strings.IndexByte(class, '$'); i >= 0 { // display$textdisplay: textdisplay too
 			t.classes[class[i+1:]] = m
+			t.canon[class[i+1:]] = class
 		}
 	}
 	entityDataTables[protocol] = t
 }
 
 func init() {
-	addEntityData(778, v778.EntityDataSerializers, v778.EntityData)
-	addEntityData(777, v777.EntityDataSerializers, v777.EntityData)
-	addEntityData(776, v776.EntityDataSerializers, v776.EntityData)
+	addEntityData(778, v778.EntityDataSerializers, v778.EntityData, v778.EntityTypeClasses)
+	addEntityData(777, v777.EntityDataSerializers, v777.EntityData, v777.EntityTypeClasses)
+	addEntityData(776, v776.EntityDataSerializers, v776.EntityData, v776.EntityTypeClasses)
 }
 
 // entityDataClass is the table key of a class name: its simple name in lower case without
@@ -103,4 +116,48 @@ func (v *Version) EntityDataSerializer(name string) int32 {
 		return id
 	}
 	return -1
+}
+
+// entityTypeKey is the table key of an entity type: "minecraft:slime" or "slime".
+func entityTypeKey(typ string) string {
+	if !strings.Contains(typ, ":") {
+		return "minecraft:" + typ
+	}
+	return typ
+}
+
+// EntityTypeClasses returns the classes of an entity type in this version ("minecraft:slime" or
+// "slime"): its own class, then its superclasses up to Entity, as lower case simple names (an
+// inner class as "display$textdisplay"). nil: the version has no such type.
+func (v *Version) EntityTypeClasses(entityType string) []string {
+	t := entityDataTables[v.Protocol]
+	if t == nil {
+		return nil
+	}
+	return t.chains[entityTypeKey(entityType)]
+}
+
+// EntityTypeHasClass reports whether the entity type is, in this version, an instance of class
+// (any spelling EntityDataField takes).
+func (v *Version) EntityTypeHasClass(entityType, class string) bool {
+	t := entityDataTables[v.Protocol]
+	if t == nil {
+		return false
+	}
+	c := entityDataClass(class)
+	if k, ok := t.canon[c]; ok {
+		c = k
+	}
+	return t.types[entityTypeKey(entityType)][c]
+}
+
+// EntityDataFieldFor is EntityDataField for an entity of the given type: ok is false also when
+// the field's class is not one of the type's classes in this version. Data of a class the entity
+// is not (a boolean at an index where the type has an int) makes the client drop the connection
+// ("Invalid entity data item type").
+func (v *Version) EntityDataFieldFor(entityType, class, field string) (index byte, serializer int32, ok bool) {
+	if !v.EntityTypeHasClass(entityType, class) {
+		return 0, -1, false
+	}
+	return v.EntityDataField(class, field)
 }
