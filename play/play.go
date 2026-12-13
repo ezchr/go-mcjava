@@ -145,8 +145,9 @@ type Explosion struct {
 }
 
 // Explode writes e for a client of version v. 26.4 dropped the knockback and the play-sound flag
-// and made the particle and the sound optional; an older client gets no sound for a nil Sound
-// (playSound false) and vanilla's explosion particle for a nil Particle.
+// and made the particle and the sound optional; a 26.3 client gets no sound for a nil Sound
+// (playSound false) and vanilla's explosion particle for a nil Particle. 26.2 has no play-sound
+// flag (it always plays the sound).
 func Explode(w *wire.Writer, v *version.Version, e *Explosion) {
 	w.Float64(e.X)
 	w.Float64(e.Y)
@@ -178,7 +179,9 @@ func Explode(w *wire.Writer, v *version.Version, e *Explosion) {
 		w.VarInt(1) // a holder by id; not played (playSound false)
 	}
 	w.Raw(e.BlockParticles)
-	w.Bool(e.Sound != nil)
+	if !before26_3(v) { // 26.2 has no play-sound flag
+		w.Bool(e.Sound != nil)
+	}
 }
 
 // AddEntityMotion writes add_entity_motion (26.4 on): an impulse added to the entity's motion.

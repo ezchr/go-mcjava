@@ -29,8 +29,78 @@ bounds-checked, and the encoders are checked byte for byte against vanilla.
 | `recipe` | The recipe book: recipe displays and slot displays (`recipe_book_add`, `recipe_book_remove`, `recipe_book_settings`, `place_ghost_recipe`) and the client's `place_recipe`, for both versions |
 | `text` | Network NBT text components and legacy colour codes |
 | `textcolour` | Bedrock's colour code palette and colour gradients (`<gradient:#FF2020:&6>text</gradient>`) for either edition |
-| `cmd/javagen`, `cmd/remapgen` | Generate the `vNNN` packages and the remap tables from Mojang's reports |
+| `cmd/javagen`, `cmd/remapgen`, `cmd/layoutgen` | Generate the `vNNN` packages and the remap tables from Mojang's reports, and the packet layouts from the server jar (see Generators) |
+| `layout` | Every packet and stream codec's wire shape per version, and the test that each layout change is handled |
 | `cmd/jbot`, `cmd/jbot262`, `cmd/jflat`, `cmd/chunkdiff` | Scripted test clients (26.3 and 26.2), a flat test server, and a chunk comparison tool |
+
+## Generators
+
+Everything that changes from one Minecraft version to the next is generated from Mojang's own
+files, so a new version shows exactly what to update. Jars are never committed: fetch them with
+
+    tools/fetchjar.sh 26.4      # -> ~/.cache/go-mcjava/26.4/{server.jar,libs/}
+
+| Tool | From | Makes |
+|---|---|---|
+| `cmd/javagen` | the data generator's reports (`packets.json`, `registries.json`, `blocks.json`) and a vanilla join | `vNNN/` packet ids, registries, configuration packets |
+| `cmd/remapgen` | two `vNNN` packages | the newest -> older id tables of package `version` |
+| `cmd/latestgen` | the newest `vNNN` | package `latest` |
+| `cmd/layoutgen` | the server jar's bytecode | `vNNN/layout_gen.json`, the wire shape of every packet and stream codec, and a diff report between versions |
+| `tools/decodecheck` | the server jar, run as the client's decoder | a pass/fail decode of go-mcjava's writer fixtures (or any capture) per protocol |
+
+### Layouts (`cmd/layoutgen`, package `layout`)
+
+layoutgen reads the class files of the server jar (no Java needed) and walks every static stream
+codec (`STREAM_CODEC` fields and the like), the packets' `write` methods, the buffer writers they
+call into (chunk sections, palettes...), the enums sent by ordinal and the chunk palette strategy.
+Each becomes a normalized signature: the primitive writes (`VarInt`, `Utf`, `Float`...), `optional`,
+`list`, `map`, references to other codecs and the combinators used; lambdas and anonymous codec
+classes are inlined, and a hand-written `buf.writeVarInt` reads the same as `ByteBufCodecs.VAR_INT`.
+`layout.Diff` compares two versions token by token.
+
+`go test ./layout` fails when a codec differs between two supported versions and
+`layout.Handled` does not say how go-mcjava handles it (the version-aware writer, or why none is
+needed), and when an entry there matches no difference. The reports `layout/diff_776_777.md` and
+`layout/diff_777_778.md` list every difference with go-mcjava's handling next to it.
+
+### Decode check (`tools/decodecheck`)
+
+`DecodeCheck.java` is compiled against each version's real server jar at run time and decodes
+clientbound packets with that version's codecs, exactly as its client reads them, with vanilla's
+registries loaded from the jar's data pack. `tools/decodecheck/run.sh` writes the fixtures of
+go-mcjava's version-aware writers (spawn info, movement, particles, explosions, commands, item
+components, chunks, the recipe book...) for 776, 777 and 778 and decodes each; any packet that
+fails or leaves bytes unread is reported and the script exits non-zero. Needs a JDK (25).
+
+    tools/decodecheck/run.sh                  # all supported protocols
+    tools/decodecheck/run.sh 778              # one
+    VERBOSE=-v tools/decodecheck/run.sh       # print every decoded packet
+    tools/decodecheck/run.sh capture.txt 778  # your own capture: lines "play minecraft:NAME HEX" (or "#ID")
+
+`tools/mcplcompare.sh` optionally lists the classes GeyserMC's MCProtocolLib changed between two of
+its `feature/<version>` branches next to the ones layoutgen flags.
+
+### Adding a version
+
+For a new version `V` with protocol `P` (the previous newest has protocol `O`):
+
+    tools/fetchjar.sh V
+    (cd ~/.cache/go-mcjava/V && java -cp 'server.jar:libs/*' net.minecraft.data.Main --reports --output generated)
+    # ids and registries (CAPTURE: a pktcap folder of a vanilla V join)
+    go run ./cmd/javagen -packets ~/.cache/go-mcjava/V/generated/reports/packets.json \
+        -registries ~/.cache/go-mcjava/V/generated/reports/registries.json -capture CAPTURE -out vP -pkg vP
+    # each older version's remap tables against the new one, then latest
+    go run ./cmd/remapgen -old OLD/reports -new ~/.cache/go-mcjava/V/generated/reports -out vO/remap_gen.go -pkg vO
+    go run ./cmd/latestgen -pkg vP
+    # layouts
+    go run ./cmd/layoutgen -jar ~/.cache/go-mcjava/V/server.jar -out vP/layout_gen.json
+    go run ./cmd/layoutgen -diff vO/layout_gen.json,vP/layout_gen.json -report layout/diff_O_P.md
+
+Then add `vP` to `layout.Supported` (layout/layout_test.go), the version to `tools/decodecheck/run.sh`
+(`jarname`) and to the fixtures (`versions` in tools/decodecheck/fixtures_test.go), and run
+`go test ./layout`. Every key it reports is a layout that changed: write or extend the
+version-aware writer, add its key to `layout.Handled` with the writer's name (or the reason none is
+needed), regenerate the report, and check the writers with `tools/decodecheck/run.sh`.
 
 ## Licence
 

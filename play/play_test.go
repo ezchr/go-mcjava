@@ -144,3 +144,13 @@ func TestWriteParticle(t *testing.T) {
 		}
 	}
 }
+
+// 26.3 ends explode with the play-sound flag; 26.2 has none.
+func TestExplode262(t *testing.T) {
+	e := &Explosion{Sound: []byte{1}, Particle: []byte{2}, BlockParticles: []byte{0}}
+	a := hexOf(func(w *wire.Writer) { Explode(w, version.V777, e) })
+	b := hexOf(func(w *wire.Writer) { Explode(w, version.V776, e) })
+	if a != b+"01" {
+		t.Errorf("26.3 %s, 26.2 %s", a, b)
+	}
+}

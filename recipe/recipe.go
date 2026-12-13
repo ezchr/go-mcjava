@@ -6,11 +6,11 @@
 // has unlocked, made of slot displays (what a slot of the recipe shows: an item, a stack, a tag, a
 // choice of several), and the client sends a display's id back when the player clicks it.
 //
-// Ids are those of the newest version (26.3); the *For functions take the item Proto of the
-// client's version (nil: the newest), as package item does. The wire forms are the stream codecs
-// of the 26.3 and 26.2 clients (net.minecraft.world.item.crafting.display.*, RecipeDisplayEntry,
-// the packets of the same names). The two versions differ in one place: a tag slot display is a
-// holder set in 26.3 and a tag key in 26.2. The ids of the three built-in registries involved
+// Ids are those of the newest version; the *For functions take the item Proto of the client's
+// version (nil: the newest), as package item does. The wire forms are the stream codecs of the
+// 26.4, 26.3 and 26.2 clients (net.minecraft.world.item.crafting.display.*, RecipeDisplayEntry,
+// the packets of the same names). They differ in one place: a tag slot display is a holder set
+// from 26.3 on and a tag key in 26.2. The ids of the three built-in registries involved
 // (minecraft:slot_display, minecraft:recipe_display, minecraft:recipe_book_category) are the
 // same in both and are the constants below.
 package recipe
@@ -173,10 +173,10 @@ func (s *Slot) encode(w *wire.Writer, p *item.Proto, depth int) {
 		}
 	case SlotTag:
 		switch {
-		case s.Set.Tag != "" && p != nil: // 26.2: a tag key
+		case s.Set.Tag != "" && p.Protocol() < 777: // 26.2: a tag key
 			w.VarInt(int32(SlotTag))
 			w.String(s.Set.Tag)
-		case s.Set.Tag != "" || p == nil:
+		case s.Set.Tag != "" || p.Protocol() >= 777:
 			w.VarInt(int32(SlotTag))
 			writeHolderSet(w, &s.Set, p)
 		default: // 26.2 has no display of a set of items
@@ -239,7 +239,7 @@ func (s *Slot) decode(r *wire.Reader, p *item.Proto, depth int) {
 		s.Stack = &item.Stack{}
 		s.Stack.DecodeTemplateFor(r, p)
 	case SlotTag:
-		if p != nil {
+		if p.Protocol() < 777 { // 26.2: a tag key
 			s.Set.Tag = r.String(32767)
 		} else {
 			readHolderSet(r, &s.Set, p)
