@@ -21,32 +21,50 @@ type Encoder struct {
 	idx       [SectionBlocks]uint16
 	biomes    [SectionBlocks]uint32
 
-	// LongMasks writes the light masks as long arrays (VarInt count, then big-endian longs of
+	protocol int32
+	// longMasks writes the light masks as long arrays (VarInt count, then big-endian longs of
 	// BitSet.toLongArray()), the form before 26.3 (protocol 776 and older).
-	LongMasks bool
-	// CellBiomes writes biomes as 64 cells of 4x4x4 blocks, the form before 26.4 (protocol 777
+	longMasks bool
+	// cellBiomes writes biomes as 64 cells of 4x4x4 blocks, the form before 26.4 (protocol 777
 	// and older). Without it biomes are the 26.4 container of 4096 entries, one per block (see
 	// Section.BlockBiomes), whose palettes go up to 8 bits before the global one.
-	CellBiomes bool
+	cellBiomes bool
 }
 
-// SetProtocol sets LongMasks and CellBiomes for a client of protocol p.
-func (e *Encoder) SetProtocol(p int32) {
-	e.LongMasks, e.CellBiomes = p < 777, p < 778
+// Oldest and Newest are the protocols the chunk layouts are known for: 776 (26.2) to 778 (26.4).
+const (
+	OldestProtocol int32 = 776
+	NewestProtocol int32 = 778
+)
+
+// layout returns the light mask and biome forms of protocol p. It panics for a protocol outside
+// OldestProtocol..NewestProtocol, so a missing protocol is not silently encoded as some version.
+func layout(p int32) (longMasks, cellBiomes bool) {
+	if p < OldestProtocol || p > NewestProtocol {
+		panic(fmt.Sprintf("chunk: no chunk layout for protocol %d (known: %d-%d)", p, OldestProtocol, NewestProtocol))
+	}
+	return p < 777, p < 778
 }
 
-// NewEncoder returns an encoder for a block state registry of blockStates entries and a biome
-// registry of biomes entries (VanillaBlockStates, VanillaBiomes for an unmodified 26.4 server).
-// It writes the newest (26.4) layout; SetProtocol gives an older client's.
-func NewEncoder(blockStates, biomes int) *Encoder {
-	return &Encoder{
+// NewEncoder returns an encoder for a client of the given protocol (version.Version.Protocol),
+// with a block state registry of blockStates entries and a biome registry of biomes entries
+// (VanillaBlockStates, VanillaBiomes for an unmodified 26.4 server). The protocol picks the wire
+// layout (light masks, biome cells or per-block biomes); NewEncoder panics for an unknown one.
+func NewEncoder(protocol int32, blockStates, biomes int) *Encoder {
+	e := &Encoder{
+		protocol:  protocol,
 		block:     newStrategy(true, false, blockStates),
 		biome:     newStrategy(false, false, biomes),
 		fineBiome: newStrategy(false, true, biomes),
 		blockSlot: make([]uint16, blockStates),
 		biomeSlot: make([]uint16, biomes),
 	}
+	e.longMasks, e.cellBiomes = layout(protocol)
+	return e
 }
+
+// Protocol is the client protocol the encoder writes for.
+func (e *Encoder) Protocol() int32 { return e.protocol }
 
 // Encode appends the packet body (without the packet id) for c to w. On error w is left as it was.
 func (e *Encoder) Encode(w *wire.Writer, c *Column) (err error) {
@@ -104,7 +122,7 @@ func (e *Encoder) Encode(w *wire.Writer, c *Column) (err error) {
 		w.Raw(be.NBT)
 	}
 
-	return writeLight(w, c.SkyLight, c.BlockLight, e.LongMasks)
+	return writeLight(w, c.SkyLight, c.BlockLight, e.longMasks)
 }
 
 // EncodeSection appends one section (block count, fluid count, block and biome containers) as it
@@ -124,7 +142,7 @@ func (e *Encoder) section(w *wire.Writer, s *Section) error {
 	if err := e.container(w, &e.block, e.blockSlot, s.Blocks[:], s.BlockLayout); err != nil {
 		return fmt.Errorf("blocks: %w", err)
 	}
-	if e.CellBiomes {
+	if e.cellBiomes {
 		if err := e.container(w, &e.biome, e.biomeSlot, s.Biomes[:], s.BiomeLayout); err != nil {
 			return fmt.Errorf("biomes: %w", err)
 		}
@@ -381,7 +399,7 @@ func writeLight(w *wire.Writer, sky, block []Light, long bool) error {
 	return nil
 }
 
-// writeLongMask writes the sections in state st as a BitSet long array (see Encoder.LongMasks).
+// writeLongMask writes the sections in state st as a BitSet long array (see Encoder.longMasks).
 func writeLongMask(w *wire.Writer, ls []Light, st LightState) {
 	hi := -1
 	for i := len(ls) - 1; i >= 0; i-- {

@@ -17,10 +17,8 @@ func TestV776Captures(t *testing.T) {
 		t.Fatal("no 26.2 captures")
 	}
 	const states776, biomes776 = 32366, 66
-	dec := NewDecoder(states776, biomes776)
-	dec.SetProtocol(776)
-	enc := NewEncoder(states776, biomes776)
-	enc.SetProtocol(776)
+	dec := NewDecoder(776, states776, biomes776)
+	enc := NewEncoder(776, states776, biomes776)
 	for _, f := range files {
 		body, err := os.ReadFile(f)
 		if err != nil {

@@ -14,25 +14,26 @@ import (
 type Decoder struct {
 	block, biome, fineBiome strategy
 
-	// LongMasks reads light masks as long arrays (see Encoder.LongMasks).
-	LongMasks bool
-	// CellBiomes reads biomes as 4x4x4 cells, the form before 26.4 (see Encoder.CellBiomes).
+	protocol int32
+	// longMasks reads light masks as long arrays (see Encoder.longMasks).
+	longMasks bool
+	// cellBiomes reads biomes as 4x4x4 cells, the form before 26.4 (see Encoder.cellBiomes).
 	// Without it a section's biomes go to BlockBiomes, and Biomes gets the biome at the lowest
 	// corner of each cell.
-	CellBiomes bool
+	cellBiomes bool
 }
 
-// SetProtocol sets LongMasks and CellBiomes for a body from a server of protocol p.
-func (d *Decoder) SetProtocol(p int32) {
-	d.LongMasks, d.CellBiomes = p < 777, p < 778
-}
-
-// NewDecoder returns a decoder for the given registry sizes (see NewEncoder). It reads the newest
-// (26.4) layout; SetProtocol gives an older server's.
-func NewDecoder(blockStates, biomes int) *Decoder {
-	return &Decoder{block: newStrategy(true, false, blockStates), biome: newStrategy(false, false, biomes),
+// NewDecoder returns a decoder for bodies from a server of the given protocol, with the given
+// registry sizes (see NewEncoder). It panics for an unknown protocol.
+func NewDecoder(protocol int32, blockStates, biomes int) *Decoder {
+	d := &Decoder{protocol: protocol, block: newStrategy(true, false, blockStates), biome: newStrategy(false, false, biomes),
 		fineBiome: newStrategy(false, true, biomes)}
+	d.longMasks, d.cellBiomes = layout(protocol)
+	return d
 }
+
+// Protocol is the server protocol the decoder reads.
+func (d *Decoder) Protocol() int32 { return d.protocol }
 
 // Decode reads a packet body (without the packet id) into c, reusing c's slices and layouts. The
 // number of sections is however many the data array holds. Light arrays and block entity NBT alias
@@ -70,7 +71,7 @@ func (d *Decoder) Decode(r *wire.Reader, c *Column) error {
 		s.BlockCount = sr.Int16()
 		s.FluidCount = sr.Int16()
 		d.container(sr, &d.block, s.Blocks[:], &s.BlockLayout)
-		if d.CellBiomes {
+		if d.cellBiomes {
 			d.container(sr, &d.biome, s.Biomes[:], &s.BiomeLayout)
 			s.BlockBiomes = nil
 		} else {
@@ -113,7 +114,7 @@ func (d *Decoder) Decode(r *wire.Reader, c *Column) error {
 
 func (d *Decoder) light(r *wire.Reader, c *Column) {
 	read := func() []byte { return r.ByteArray(r.Len()) }
-	if d.LongMasks {
+	if d.longMasks {
 		read = func() []byte { return readLongMask(r) }
 	}
 	sky := read()

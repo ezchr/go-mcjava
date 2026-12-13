@@ -37,7 +37,7 @@
 //
 // 26.4 (protocol 778) gave biomes one entry per block (Strategy.createForBiomes, 4 bits per axis)
 // instead of one per 4x4x4 cell (now createForNoiseBiomes, used only by world generation). A
-// single-biome section is the same bytes in both; Encoder.CellBiomes and Decoder.CellBiomes
+// single-biome section is the same bytes in both; the protocol given to NewEncoder and NewDecoder
 // select the older form.
 //
 // Single value: VarInt id and no longs. Linear and hashmap: VarInt size + VarInt ids. Global: no

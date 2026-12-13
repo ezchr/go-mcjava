@@ -1,10 +1,11 @@
 // chunkdiff decodes two level_chunk_with_light bodies (from pktcap) and reports where their
 // blocks, biomes, counts, heightmaps and light differ.
 //
-//	chunkdiff a.bin b.bin
+//	chunkdiff -protocol 778 a.bin b.bin
 package main
 
 import (
+	"flag"
 	"fmt"
 	"log"
 	"os"
@@ -13,20 +14,27 @@ import (
 	"github.com/ezchr/go-mcjava/wire"
 )
 
+// protocol is the server protocol the bodies come from (it picks the chunk layout).
+var protocol = flag.Int("protocol", 0, "protocol of the server the bodies come from (776-778)")
+
 func load(path string) *chunk.Column {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		log.Fatal(err)
 	}
 	var c chunk.Column
-	if err := chunk.NewDecoder(chunk.VanillaBlockStates, chunk.VanillaBiomes).Decode(wire.NewReader(b), &c); err != nil {
+	if err := chunk.NewDecoder(int32(*protocol), chunk.VanillaBlockStates, chunk.VanillaBiomes).Decode(wire.NewReader(b), &c); err != nil {
 		log.Fatalf("%s: %v", path, err)
 	}
 	return &c
 }
 
 func main() {
-	a, b := load(os.Args[1]), load(os.Args[2])
+	flag.Parse()
+	if flag.NArg() != 2 || *protocol == 0 {
+		log.Fatal("usage: chunkdiff -protocol N a.bin b.bin")
+	}
+	a, b := load(flag.Arg(0)), load(flag.Arg(1))
 	fmt.Printf("A chunk %d,%d  B chunk %d,%d  sections %d/%d\n", a.X, a.Z, b.X, b.Z, len(a.Sections), len(b.Sections))
 	diffs := 0
 	for i := range a.Sections {

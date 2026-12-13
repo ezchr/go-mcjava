@@ -35,10 +35,8 @@ func readCapture(t testing.TB, name string) []byte {
 }
 
 func TestVanillaCaptures(t *testing.T) {
-	dec := NewDecoder(VanillaBlockStates, VanillaBiomes)
-	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
-	dec.SetProtocol(777) // 26.3 captures
-	enc.SetProtocol(777)
+	dec := NewDecoder(777, VanillaBlockStates, VanillaBiomes) // 26.3 captures
+	enc := NewEncoder(777, VanillaBlockStates, VanillaBiomes)
 	for _, name := range captures {
 		t.Run(name, func(t *testing.T) {
 			body := readCapture(t, name)
@@ -163,7 +161,7 @@ func superflatColumn(x, z int32, hm []Heightmap, sky, block []Light) *Column {
 // TestTruncated feeds every prefix of a capture to the decoder: it must fail cleanly, not panic.
 func TestTruncated(t *testing.T) {
 	body := readCapture(t, captures[0])
-	dec := NewDecoder(VanillaBlockStates, VanillaBiomes)
+	dec := NewDecoder(778, VanillaBlockStates, VanillaBiomes)
 	var c Column
 	for n := 0; n < len(body); n++ {
 		if err := dec.Decode(wire.NewReader(body[:n]), &c); err == nil {
@@ -173,9 +171,10 @@ func TestTruncated(t *testing.T) {
 }
 
 func TestPaletteChoice(t *testing.T) {
-	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
-	dec := NewDecoder(VanillaBlockStates, VanillaBiomes)
-	enc.CellBiomes, dec.CellBiomes = true, true
+	enc := NewEncoder(778, VanillaBlockStates, VanillaBiomes)
+	dec := NewDecoder(778, VanillaBlockStates, VanillaBiomes)
+	enc.longMasks, enc.cellBiomes = layout(777)
+	dec.longMasks, dec.cellBiomes = layout(777)
 	blockCases := map[int]uint8{1: 0, 2: 4, 3: 4, 16: 4, 17: 5, 32: 5, 33: 6, 64: 6, 65: 7, 128: 7, 129: 8, 256: 8, 257: 16, 4096: 16}
 	biomeCases := map[int]uint8{1: 0, 2: 1, 3: 2, 4: 2, 5: 3, 8: 3, 9: 7, 64: 7}
 	rng := rand.New(rand.NewSource(1))
@@ -253,8 +252,8 @@ func encodeAndCheck(t *testing.T, enc *Encoder, dec *Decoder, s *Section) *Secti
 }
 
 func TestRoundTripRandom(t *testing.T) {
-	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
-	dec := NewDecoder(VanillaBlockStates, VanillaBiomes)
+	enc := NewEncoder(778, VanillaBlockStates, VanillaBiomes)
+	dec := NewDecoder(778, VanillaBlockStates, VanillaBiomes)
 	rng := rand.New(rand.NewSource(2))
 	c := &Column{X: 12345, Z: -999, Sections: make([]Section, 24)}
 	for i := range c.Sections {
@@ -339,9 +338,10 @@ func TestRoundTripRandom(t *testing.T) {
 // A forced layout that is not what vanilla would pick (unordered palette, 4 bits for a
 // 1-entry palette) must still encode as given.
 func TestForcedLayout(t *testing.T) {
-	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
-	dec := NewDecoder(VanillaBlockStates, VanillaBiomes)
-	enc.CellBiomes, dec.CellBiomes = true, true
+	enc := NewEncoder(778, VanillaBlockStates, VanillaBiomes)
+	dec := NewDecoder(778, VanillaBlockStates, VanillaBiomes)
+	enc.longMasks, enc.cellBiomes = layout(777)
+	dec.longMasks, dec.cellBiomes = layout(777)
 	var s Section
 	s.Fill(1, plains)
 	s.BlockLayout = &Layout{Bits: 4, Palette: []uint32{air, 1}}
@@ -359,7 +359,7 @@ func TestForcedLayout(t *testing.T) {
 }
 
 func TestEncodeErrors(t *testing.T) {
-	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
+	enc := NewEncoder(778, VanillaBlockStates, VanillaBiomes)
 	var s Section
 	s.Fill(air, plains)
 	s.Blocks[100] = VanillaBlockStates
@@ -386,8 +386,8 @@ func TestEncodeErrors(t *testing.T) {
 
 // TestDataLength crosses the 2-byte/3-byte VarInt boundary of the section data length.
 func TestDataLength(t *testing.T) {
-	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
-	dec := NewDecoder(VanillaBlockStates, VanillaBiomes)
+	enc := NewEncoder(778, VanillaBlockStates, VanillaBiomes)
+	dec := NewDecoder(778, VanillaBlockStates, VanillaBiomes)
 	rng := rand.New(rand.NewSource(3))
 	for _, n := range []int{0, 1, 2, 3, 10} {
 		c := &Column{Sections: make([]Section, n)}
@@ -519,7 +519,7 @@ func typicalColumn() *Column {
 }
 
 func BenchmarkEncodeTypical(b *testing.B) {
-	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
+	enc := NewEncoder(778, VanillaBlockStates, VanillaBiomes)
 	c := typicalColumn()
 	var w wire.Writer
 	if err := enc.Encode(&w, c); err != nil { // warm up: grow the buffer once
@@ -539,11 +539,11 @@ func BenchmarkEncodeTypical(b *testing.B) {
 func BenchmarkEncodeSuperflat(b *testing.B) {
 	body := readCapture(b, captures[0])
 	var c Column
-	if err := NewDecoder(VanillaBlockStates, VanillaBiomes).Decode(wire.NewReader(body), &c); err != nil {
+	if err := NewDecoder(778, VanillaBlockStates, VanillaBiomes).Decode(wire.NewReader(body), &c); err != nil {
 		b.Fatal(err)
 	}
 	c.ClearLayouts()
-	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
+	enc := NewEncoder(778, VanillaBlockStates, VanillaBiomes)
 	var w wire.Writer
 	if err := enc.Encode(&w, &c); err != nil { // warm up: grow the buffer once
 		b.Fatal(err)
@@ -560,7 +560,7 @@ func BenchmarkEncodeSuperflat(b *testing.B) {
 }
 
 func BenchmarkEncodeGlobal(b *testing.B) {
-	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
+	enc := NewEncoder(778, VanillaBlockStates, VanillaBiomes)
 	rng := rand.New(rand.NewSource(5))
 	c := &Column{Sections: make([]Section, 24)}
 	for i := range c.Sections {
@@ -584,10 +584,10 @@ func BenchmarkEncodeGlobal(b *testing.B) {
 
 func BenchmarkDecodeTypical(b *testing.B) {
 	var w wire.Writer
-	if err := NewEncoder(VanillaBlockStates, VanillaBiomes).Encode(&w, typicalColumn()); err != nil {
+	if err := NewEncoder(778, VanillaBlockStates, VanillaBiomes).Encode(&w, typicalColumn()); err != nil {
 		b.Fatal(err)
 	}
-	dec := NewDecoder(VanillaBlockStates, VanillaBiomes)
+	dec := NewDecoder(778, VanillaBlockStates, VanillaBiomes)
 	var c Column
 	if err := dec.Decode(wire.NewReader(w.B), &c); err != nil {
 		b.Fatal(err)
@@ -604,8 +604,8 @@ func BenchmarkDecodeTypical(b *testing.B) {
 // 26.4 (778) biomes are a container of 4096 entries, one per block (Strategy.createForBiomes:
 // 1-4 bits linear, 5-8 hashmap, each stored with the bits sent, more is global).
 func TestBlockBiomesPaletteChoice(t *testing.T) {
-	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
-	dec := NewDecoder(VanillaBlockStates, VanillaBiomes)
+	enc := NewEncoder(778, VanillaBlockStates, VanillaBiomes)
+	dec := NewDecoder(778, VanillaBlockStates, VanillaBiomes)
 	cases := map[int]uint8{1: 0, 2: 1, 3: 2, 4: 2, 5: 3, 8: 3, 9: 4, 16: 4, 17: 5, 32: 5, 33: 6, 64: 6, 65: 7}
 	rng := rand.New(rand.NewSource(4))
 	for n, want := range cases {
@@ -642,7 +642,7 @@ func TestBlockBiomesBytes(t *testing.T) {
 	for i := 32; i < SectionBiomes; i++ {
 		s.Biomes[i] = 7
 	}
-	enc := NewEncoder(VanillaBlockStates, VanillaBiomes)
+	enc := NewEncoder(778, VanillaBlockStates, VanillaBiomes)
 	var w wire.Writer
 	if err := enc.EncodeSection(&w, &s); err != nil {
 		t.Fatal(err)
@@ -661,7 +661,7 @@ func TestBlockBiomesBytes(t *testing.T) {
 	}
 
 	// The same section for 26.3: 64 cells, bits 1, one long.
-	enc.SetProtocol(777)
+	enc.longMasks, enc.cellBiomes = layout(777)
 	w.B = w.B[:0]
 	if err := enc.EncodeSection(&w, &s); err != nil {
 		t.Fatal(err)
@@ -672,8 +672,8 @@ func TestBlockBiomesBytes(t *testing.T) {
 	}
 
 	// A 26.4 decode gives the blocks and samples the cells back.
-	dec := NewDecoder(VanillaBlockStates, VanillaBiomes)
-	enc.SetProtocol(778)
+	dec := NewDecoder(778, VanillaBlockStates, VanillaBiomes)
+	enc.longMasks, enc.cellBiomes = layout(778)
 	var c Column
 	w.B = w.B[:0]
 	if err := enc.Encode(&w, &Column{Sections: []Section{s}}); err != nil {
