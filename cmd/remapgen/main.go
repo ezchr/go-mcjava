@@ -5,10 +5,12 @@
 //   - block states (new -> old), by block name and properties;
 //   - every built-in registry (new -> old), by entry name.
 //
-// Content the old version doesn't have falls back to something close with the same shape (fallback
-// below), or to -1 (not sent).
+// Content the old version doesn't have gets the stand-in cmd/renamegen chose for it
+// (vNNN/fallback_gen.go: a block the stand-in's state with the most properties in common, a
+// registry entry the stand-in's id) or -1 where renamegen dropped it (not sent). An entry with
+// neither is an error: run cmd/renamegen first.
 //
-//	go run ./cmd/remapgen -old 26.2/reports -new 26.3/reports -out v776/remap_gen.go -pkg v776
+//	go run ./cmd/remapgen -old 26.2/reports -new 26.4/reports -out v776/remap_gen.go -pkg v776
 package main
 
 import (
@@ -16,12 +18,15 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"go/ast"
 	"go/format"
+	"go/parser"
+	"go/token"
 	"log"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -53,102 +58,22 @@ func load(dir, file string, v any) {
 	}
 }
 
-var colour = regexp.MustCompile(`^minecraft:(white|orange|magenta|light_blue|yellow|lime|pink|gray|light_gray|cyan|purple|blue|brown|green|red|black)_`)
-
-// fallback264 holds stand-ins for 26.4 content, by look and shape: calcite as diorite and quartz,
-// packed ice bricks as packed ice and prismarine bricks, snow bricks as snow and smooth quartz.
-var fallback264 = map[string][]string{
-	"minecraft:calcite_pillar":                {"minecraft:quartz_pillar"},
-	"minecraft:calcite_slab":                  {"minecraft:diorite_slab"},
-	"minecraft:calcite_stairs":                {"minecraft:diorite_stairs"},
-	"minecraft:calcite_wall":                  {"minecraft:diorite_wall"},
-	"minecraft:polished_calcite":              {"minecraft:polished_diorite"},
-	"minecraft:polished_calcite_slab":         {"minecraft:polished_diorite_slab"},
-	"minecraft:polished_calcite_stairs":       {"minecraft:polished_diorite_stairs"},
-	"minecraft:polished_calcite_wall":         {"minecraft:diorite_wall"},
-	"minecraft:polished_calcite_bricks":       {"minecraft:quartz_bricks"},
-	"minecraft:polished_calcite_brick_slab":   {"minecraft:quartz_slab"},
-	"minecraft:polished_calcite_brick_stairs": {"minecraft:quartz_stairs"},
-	"minecraft:polished_calcite_brick_wall":   {"minecraft:diorite_wall"},
-	"minecraft:packed_ice_bricks":             {"minecraft:packed_ice"},
-	"minecraft:chiseled_packed_ice":           {"minecraft:packed_ice"},
-	"minecraft:packed_ice_brick_slab":         {"minecraft:prismarine_brick_slab"},
-	"minecraft:packed_ice_brick_stairs":       {"minecraft:prismarine_brick_stairs"},
-	"minecraft:packed_ice_brick_wall":         {"minecraft:prismarine_wall"},
-	"minecraft:snow_bricks":                   {"minecraft:snow_block"},
-	"minecraft:snow_brick_slab":               {"minecraft:smooth_quartz_slab"},
-	"minecraft:snow_brick_stairs":             {"minecraft:smooth_quartz_stairs"},
-	"minecraft:snow_brick_wall":               {"minecraft:diorite_wall"},
-	"minecraft:brittle_ice":                   {"minecraft:frosted_ice", "minecraft:ice"},
-	"minecraft:icicle":                        {"minecraft:pointed_dripstone"},
-	"minecraft:ice_crystal":                   {"minecraft:amethyst_cluster"},
-	"minecraft:chiseled_soulshale":            {"minecraft:soul_soil"},
-	"minecraft:frostbite":                     {"minecraft:stray"},
-	"minecraft:frostbite_spawn_egg":           {"minecraft:stray_spawn_egg"},
-	"minecraft:ice_ball":                      {"minecraft:snowball"},
-	"minecraft:music_disc_flurry":             {"minecraft:music_disc_cat"},
-	"minecraft:freezing":                      {"minecraft:snowflake"},
-}
-
-// fallback lists stand-ins for an entry the old version lacks, best first. Blocks keep their shape
-// (a client predicts collisions from the block it was sent); items keep their colour.
-func fallback(registry, name string) []string {
-	var out []string
-	add := func(s ...string) { out = append(out, s...) }
-	col := ""
-	if m := colour.FindStringSubmatch(name); m != nil {
-		col = m[1]
-	}
-	base := colour.ReplaceAllString(name, "minecraft:")
-	switch {
-	case strings.Contains(name, "poplar_leaves"):
-		add("minecraft:birch_leaves", "minecraft:cherry_leaves")
-	case strings.Contains(name, "poplar"):
-		add(strings.ReplaceAll(name, "poplar", "birch"))
-	}
-	switch base {
-	case "minecraft:concrete_slab", "minecraft:wool_slab":
-		if registry == "minecraft:item" {
-			add("minecraft:" + col + "_" + strings.TrimSuffix(strings.TrimPrefix(base, "minecraft:"), "_slab"))
-		}
-		add("minecraft:smooth_stone_slab")
-	case "minecraft:concrete_stairs", "minecraft:wool_stairs":
-		if registry == "minecraft:item" {
-			add("minecraft:" + col + "_" + strings.TrimSuffix(strings.TrimPrefix(base, "minecraft:"), "_stairs"))
-		}
-		add("minecraft:stone_stairs")
-	case "minecraft:shrub":
-		add("minecraft:bush", "minecraft:short_grass")
-	case "minecraft:cushion":
-		if registry == "minecraft:item" {
-			add("minecraft:" + col + "_carpet")
-		}
-	}
-	// 26.4: calcite, packed ice and snow brick sets, icicles, ice crystals, the frostbite.
-	if alt, ok := fallback264[name]; ok {
-		add(alt...)
-	}
-	switch {
-	case name == "minecraft:shelf_mushroom":
-		add("minecraft:brown_mushroom")
-	case name == "minecraft:straw_bed":
-		add("minecraft:white_bed")
-	case registry == "minecraft:item" && strings.HasSuffix(name, "_map"):
-		add("minecraft:map")
-	}
-	return out
-}
-
 func main() {
 	oldDir := flag.String("old", "", "reports folder of the old version")
 	newDir := flag.String("new", "", "reports folder of the new version")
 	out := flag.String("out", "", "output file")
 	pkg := flag.String("pkg", "", "package name")
+	fbPath := flag.String("fallbacks", "", "cmd/renamegen's decisions for the old version (default: fallback_gen.go next to -out)")
 	flag.Parse()
 	if *oldDir == "" || *newDir == "" || *out == "" || *pkg == "" {
 		flag.Usage()
 		os.Exit(2)
 	}
+	if *fbPath == "" {
+		*fbPath = filepath.Join(filepath.Dir(*out), "fallback_gen.go")
+	}
+	si := loadStandIns(*fbPath)
+	var problems []string
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "// Code generated by remapgen from Mojang's reports of both versions. DO NOT EDIT.\n\npackage %s\n\n", *pkg)
 
@@ -187,22 +112,21 @@ func main() {
 		}
 	}
 	states := make([]int32, n)
-	var missing []string
 	for name, blk := range bn {
+		target := name
+		if _, ok := bo[name]; !ok {
+			target = si.fallbacks["minecraft:block"][name]
+			if target == "" {
+				problems = append(problems, "minecraft:block "+name+": no stand-in")
+				continue
+			}
+			if _, ok := bo[target]; !ok {
+				problems = append(problems, "minecraft:block "+name+": the stand-in "+target+" is not in the old version")
+				continue
+			}
+		}
 		for _, st := range blk.States {
-			id, ok := matchState(bo, name, st.Properties)
-			if !ok {
-				for _, alt := range fallback("minecraft:block", name) {
-					if id, ok = matchState(bo, alt, st.Properties); ok {
-						break
-					}
-				}
-			}
-			if !ok {
-				id, _ = matchState(bo, "minecraft:stone", nil)
-				missing = append(missing, name)
-			}
-			states[st.ID] = id
+			states[st.ID], _ = matchState(bo, target, st.Properties)
 		}
 	}
 	fmt.Fprintf(&b, "// blockStates maps a newest-version block state to this version's.\nvar blockStates = %s\n\n", ints(states))
@@ -213,9 +137,10 @@ func main() {
 	load(*newDir, "registries.json", &rn)
 	var regs []string
 	for r := range rn {
-		if _, ok := ro[r]; ok {
-			regs = append(regs, r)
+		if _, ok := ro[r]; !ok && si.droppedRegs[r] == "" {
+			problems = append(problems, r+": the old version has no such built-in registry, and renamegen has no reason for it")
 		}
+		regs = append(regs, r)
 	}
 	sort.Strings(regs)
 	fmt.Fprintf(&b, "// builtin maps a newest-version id to this version's (-1: none), per built-in registry.\nvar builtin = map[string][]int32{\n")
@@ -225,25 +150,35 @@ func main() {
 			size = max(size, int(e.ID)+1)
 		}
 		t := make([]int32, size)
+		old, has := ro[r]
 		for name, e := range rn[r].Entries {
 			t[e.ID] = -1
-			if o, ok := ro[r].Entries[name]; ok {
+			if !has {
+				continue // a registry the old version lacks: nothing is sent
+			}
+			if o, ok := old.Entries[name]; ok {
 				t[e.ID] = o.ID
 				continue
 			}
-			for _, alt := range fallback(r, name) {
-				if o, ok := ro[r].Entries[alt]; ok {
+			if alt := si.fallbacks[r][name]; alt != "" {
+				if o, ok := old.Entries[alt]; ok {
 					t[e.ID] = o.ID
-					break
+				} else {
+					problems = append(problems, r+" "+name+": the stand-in "+alt+" is not in the old version")
 				}
+				continue
 			}
-			if t[e.ID] == -1 && (r == "minecraft:item" || r == "minecraft:block" || r == "minecraft:entity_type" || r == "minecraft:particle_type") {
-				missing = append(missing, r+" "+name)
+			if _, ok := si.dropped[r][name]; !ok {
+				problems = append(problems, r+" "+name+": neither in the old version nor a stand-in or a reason to drop it")
 			}
 		}
 		fmt.Fprintf(&b, "\t%q: %s,\n", r, ints(t))
 	}
 	b.WriteString("}\n")
+	if len(problems) > 0 {
+		sort.Strings(problems)
+		log.Fatalf("%s is out of date for these reports (run cmd/renamegen, see the README):\n  %s", *fbPath, strings.Join(problems, "\n  "))
+	}
 
 	src, err := format.Source(b.Bytes())
 	if err != nil {
@@ -252,8 +187,91 @@ func main() {
 	if err := os.WriteFile(*out, src, 0o644); err != nil {
 		log.Fatal(err)
 	}
-	sort.Strings(missing)
-	log.Printf("%d block states; no stand-in for: %v", n, dedup(missing))
+	log.Printf("%s: %d block states, %d built-in registries", *out, n, len(regs))
+}
+
+// standIns is what cmd/renamegen decided for the entries the old version lacks
+// (vNNN/fallback_gen.go): per registry, a newest-version entry to the old version's stand-in, or
+// to the reason it is dropped.
+type standIns struct {
+	fallbacks, dropped map[string]map[string]string
+	droppedRegs        map[string]string
+}
+
+func loadStandIns(path string) *standIns {
+	f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	if err != nil {
+		log.Fatalf("%v (run cmd/renamegen first)", err)
+	}
+	si := &standIns{fallbacks: map[string]map[string]string{}, dropped: map[string]map[string]string{}, droppedRegs: map[string]string{}}
+	str := func(e ast.Expr) string {
+		if l, ok := e.(*ast.BasicLit); ok && l.Kind == token.STRING {
+			if s, err := strconv.Unquote(l.Value); err == nil {
+				return s
+			}
+		}
+		log.Fatalf("%s: expected a string literal", path)
+		return ""
+	}
+	pairs := func(e ast.Expr, f func(k string, v ast.Expr)) {
+		lit, ok := e.(*ast.CompositeLit)
+		if !ok {
+			log.Fatalf("%s: expected a composite literal", path)
+		}
+		for _, el := range lit.Elts {
+			kv, ok := el.(*ast.KeyValueExpr)
+			if !ok {
+				log.Fatalf("%s: expected key: value", path)
+			}
+			k := ""
+			if id, ok := kv.Key.(*ast.Ident); ok {
+				k = id.Name // a struct field
+			} else {
+				k = str(kv.Key)
+			}
+			f(k, kv.Value)
+		}
+	}
+	found := 0
+	for _, d := range f.Decls {
+		gd, ok := d.(*ast.GenDecl)
+		if !ok || gd.Tok != token.VAR {
+			continue
+		}
+		for _, sp := range gd.Specs {
+			vs := sp.(*ast.ValueSpec)
+			if len(vs.Names) != 1 || len(vs.Values) != 1 {
+				continue
+			}
+			switch vs.Names[0].Name {
+			case "fallbacks":
+				found++
+				pairs(vs.Values[0], func(reg string, v ast.Expr) {
+					si.fallbacks[reg] = map[string]string{}
+					pairs(v, func(entry string, v ast.Expr) {
+						pairs(v, func(field string, v ast.Expr) {
+							if field == "Entry" {
+								si.fallbacks[reg][entry] = str(v)
+							}
+						})
+					})
+				})
+			case "dropped":
+				found++
+				pairs(vs.Values[0], func(reg string, v ast.Expr) {
+					si.dropped[reg] = map[string]string{}
+					pairs(v, func(entry string, v ast.Expr) { si.dropped[reg][entry] = str(v) })
+				})
+			case "droppedRegistries":
+				found++
+				pairs(vs.Values[0], func(reg string, v ast.Expr) { si.droppedRegs[reg] = str(v) })
+			}
+		}
+	}
+	if found != 3 {
+		log.Fatalf("%s: no fallbacks, dropped and droppedRegistries (run cmd/renamegen)", path)
+	}
+	return si
 }
 
 // idTable maps from's ids to to's ids by packet name.
@@ -310,14 +328,4 @@ func ints(t []int32) string {
 	}
 	b.WriteString("\n}")
 	return b.String()
-}
-
-func dedup(s []string) []string {
-	var out []string
-	for i, v := range s {
-		if i == 0 || v != s[i-1] {
-			out = append(out, v)
-		}
-	}
-	return out
 }

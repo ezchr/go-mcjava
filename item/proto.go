@@ -198,13 +198,20 @@ func newProto(v *version.Version) *Proto {
 			p.enchantsIn[o] = int32(nid)
 		}
 	}
-	// A component that was renamed: the same value under another name.
+	// A component that was renamed: the same value under another name. The version package's
+	// table may have it already (cmd/renamegen's stand-in); the reverse table never does.
 	for oldName, newName := range renamedComps {
 		oid, ok := old.builtin["minecraft:data_component_type"][oldName]
 		nid, ok2 := v778.Builtin["minecraft:data_component_type"][newName]
-		if ok && ok2 && int(nid) < len(p.comps) && p.comps[nid] < 0 && p.compsIn[oid] < 0 {
+		if !ok || !ok2 || int(nid) >= len(p.comps) {
+			continue
+		}
+		if p.comps[nid] < 0 {
 			p.comps = append([]int32(nil), p.comps...) // the version package's table is shared
-			p.comps[nid], p.compsIn[oid] = oid, nid
+			p.comps[nid] = oid
+		}
+		if p.compsIn[oid] < 0 {
+			p.compsIn[oid] = nid
 		}
 	}
 	p.names = make([]string, len(p.itemsIn))

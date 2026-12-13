@@ -1,9 +1,13 @@
 // Package version lets a server written against the newest protocol (v778, Java 26.4) talk to
 // clients of older versions. The server keeps using v778 ids everywhere; a Version turns them into
 // the client's ids where they are written (packet ids, block states, registry entries) and turns the
-// client's packet ids back. Ids an old client doesn't have map to -1: such packets or entries are
-// not sent. Packets whose layout changed between versions are written by the caller per version
-// (see Version.Protocol).
+// client's packet ids back. Packets whose layout changed between versions are written by the caller
+// per version (see Version.Protocol).
+//
+// Content an old client doesn't have gets the stand-in cmd/renamegen chose for it
+// (vNNN/fallback_gen.go, from Mojang's renames, version/fallback_overrides.json and a family
+// heuristic; see StandIn), or maps to -1 where renamegen dropped it: such packets or entries are
+// not sent. A block always has a stand-in. version/renames_*.md lists every decision.
 package version
 
 import (
@@ -37,6 +41,8 @@ type Version struct {
 	fullRegistries   func() [][]byte
 	registries       map[string][]string
 	builtinIDs       map[string]map[string]int32
+	fallbacks        map[string]map[string]string // registry -> newest entry -> this version's stand-in
+	syncedBuiltin    map[string]map[string]int32  // registries the newest version syncs and this one has built in
 }
 
 // Newest is the protocol the server is written against.
@@ -61,7 +67,8 @@ var V777 = &Version{
 	cbConfig: v777.ClientboundConfiguration(), cbPlay: v777.ClientboundPlay(),
 	sbConfig: v777.ServerboundConfiguration(), sbPlay: v777.ServerboundPlay(),
 	blocks: v777.BlockStates(), builtin: v777.BuiltinRemap(),
-	synced:         syncedRemap(v778.Registries, v777.Registries),
+	fallbacks:      standIns(v777.Fallbacks()),
+	syncedBuiltin:  v777.SyncedBuiltin(),
 	registries:     v777.Registries,
 	builtinIDs:     v777.Builtin,
 	fullRegistries: v777.FullRegistryData,
@@ -80,7 +87,8 @@ var V776 = &Version{
 	cbConfig: v776.ClientboundConfiguration(), cbPlay: v776.ClientboundPlay(),
 	sbConfig: v776.ServerboundConfiguration(), sbPlay: v776.ServerboundPlay(),
 	blocks: v776.BlockStates(), builtin: v776.BuiltinRemap(),
-	synced:         syncedRemap(v778.Registries, v776.Registries),
+	fallbacks:      standIns(v776.Fallbacks()),
+	syncedBuiltin:  v776.SyncedBuiltin(),
 	registries:     v776.Registries,
 	builtinIDs:     v776.Builtin,
 	fullRegistries: v776.FullRegistryData,
@@ -95,6 +103,12 @@ var V776 = &Version{
 
 // All is every supported version, newest first.
 var All = []*Version{Newest, V777, V776}
+
+func init() {
+	for _, v := range All[1:] {
+		v.synced = v.syncedRemap(Newest.registries)
+	}
+}
 
 // ByProtocol returns the version with this protocol number, or nil.
 func ByProtocol(p int32) *Version {
@@ -158,15 +172,13 @@ func (v *Version) ServerboundPlay(id int32) int32 {
 }
 
 // BlockState is this version's id of a newest-version block state. Blocks the version lacks map
-// to a stand-in of the same shape.
+// to their stand-in (see StandIn), in the state with the most properties in common. A state out of
+// range is -1.
 func (v *Version) BlockState(state int32) int32 {
 	if v.native {
 		return state
 	}
-	if s := lookup(v.blocks, state); s >= 0 {
-		return s
-	}
-	return 1 // stone
+	return lookup(v.blocks, state)
 }
 
 // Builtin is this version's id of a newest-version entry of a built-in registry
@@ -179,12 +191,16 @@ func (v *Version) Builtin(registry string, id int32) int32 {
 }
 
 // BuiltinTable is the remap table of a built-in registry for hot paths: this version's id is
-// t[newestID] (-1: none). It is nil for the newest version: ids stay as they are.
+// t[newestID] (-1: none). It is nil for the newest version: ids stay as they are. A registry
+// neither version has gets an empty table (every id -1).
 func (v *Version) BuiltinTable(registry string) []int32 {
 	if v.native {
 		return nil
 	}
-	return v.builtin[registry]
+	if t, ok := v.builtin[registry]; ok {
+		return t
+	}
+	return []int32{}
 }
 
 // Map applies a table from BuiltinTable or SyncedTable (nil: unchanged).
@@ -209,7 +225,10 @@ func (v *Version) SyncedTable(registry string) []int32 {
 	if v.native {
 		return nil
 	}
-	return v.synced[registry]
+	if t, ok := v.synced[registry]; ok {
+		return t
+	}
+	return []int32{}
 }
 
 // BuiltinID is this version's id of a built-in registry entry by name, or -1.
@@ -230,20 +249,65 @@ func (v *Version) RegistryID(registry, entry string) int32 {
 	return -1
 }
 
-// syncedRemap maps the entries of the newest version's synchronised registries to an old
-// version's by name.
-func syncedRemap(newest, old map[string][]string) map[string][]int32 {
+// StandIn is the entry this version has for a newest-version entry, by name: the entry itself,
+// or the stand-in cmd/renamegen chose (vNNN/fallback_gen.go). ok is false when the version gets
+// nothing in its place (the entry is not sent). Look the result up with BuiltinID or RegistryID.
+func (v *Version) StandIn(registry, entry string) (standIn string, ok bool) {
+	if v.has(registry, entry) {
+		return entry, true
+	}
+	standIn, ok = v.fallbacks[registry][entry]
+	return standIn, ok
+}
+
+func (v *Version) has(registry, entry string) bool {
+	if _, ok := v.builtinIDs[registry][entry]; ok {
+		return true
+	}
+	if _, ok := v.syncedBuiltin[registry][entry]; ok {
+		return true
+	}
+	return v.RegistryID(registry, entry) >= 0
+}
+
+// fallback is vNNN.Fallback.
+type fallback interface {
+	~struct{ Entry, Source string }
+}
+
+// standIns takes the stand-in names out of a vNNN.Fallbacks map.
+func standIns[F fallback](f map[string]map[string]F) map[string]map[string]string {
+	out := map[string]map[string]string{}
+	for reg, m := range f {
+		out[reg] = map[string]string{}
+		for e, fb := range m {
+			out[reg][e] = struct{ Entry, Source string }(fb).Entry
+		}
+	}
+	return out
+}
+
+// syncedRemap maps the entries of the newest version's synchronised registries to this version's
+// by name, or to their stand-ins. A registry this version has as a built-in one (26.2's
+// decorated_pot_pattern) maps to its built-in ids.
+func (v *Version) syncedRemap(newest map[string][]string) map[string][]int32 {
 	out := map[string][]int32{}
 	for name, entries := range newest {
 		idx := map[string]int32{}
-		for i, e := range old[name] {
-			idx[e] = int32(i)
+		if old, ok := v.registries[name]; ok {
+			for i, e := range old {
+				idx[e] = int32(i)
+			}
+		} else {
+			idx = v.syncedBuiltin[name]
 		}
 		t := make([]int32, len(entries))
 		for i, e := range entries {
 			t[i] = -1
-			if o, ok := idx[e]; ok {
-				t[i] = o
+			if s, ok := v.StandIn(name, e); ok {
+				if o, ok := idx[s]; ok {
+					t[i] = o
+				}
 			}
 		}
 		out[name] = t

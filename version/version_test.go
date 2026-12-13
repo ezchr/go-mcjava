@@ -79,6 +79,12 @@ func TestV776Registries(t *testing.T) {
 			t.Errorf("%s %s: newest %d, 26.2 %d, mapped %d", c.reg, c.name, n, o, V776.Synced(c.reg, n))
 		}
 	}
+	// 26.2 has decorated pot patterns built in; 26.4 sends them in configuration.
+	for _, name := range []string{"minecraft:angler", "minecraft:sheaf"} {
+		if V776.Synced("minecraft:decorated_pot_pattern", Newest.RegistryID("minecraft:decorated_pot_pattern", name)) != v776.SyncedBuiltin()["minecraft:decorated_pot_pattern"][name] {
+			t.Errorf("decorated_pot_pattern %s", name)
+		}
+	}
 	if V776.BlockState(0) != 0 || V776.BlockState(1) != 1 {
 		t.Error("air and stone keep their ids")
 	}
@@ -116,13 +122,24 @@ func TestV777Packets(t *testing.T) {
 func TestV777Registries(t *testing.T) {
 	for _, c := range [][3]string{
 		{"minecraft:item", "minecraft:packed_ice_bricks", "minecraft:packed_ice"},
-		{"minecraft:item", "minecraft:frostbite_spawn_egg", "minecraft:stray_spawn_egg"},
-		{"minecraft:entity_type", "minecraft:frostbite", "minecraft:stray"},
+		{"minecraft:item", "minecraft:frostbite_spawn_egg", "minecraft:zombie_spawn_egg"},
+		{"minecraft:entity_type", "minecraft:frostbite", "minecraft:zombie"},
+		{"minecraft:item", "minecraft:ice_ball", "minecraft:snowball"},
+		{"minecraft:particle_type", "minecraft:freezing", "minecraft:snowflake"},
 		{"minecraft:item", "minecraft:diamond_sword", "minecraft:diamond_sword"},
 	} {
 		if got, want := V777.Builtin(c[0], Newest.BuiltinID(c[0], c[1])), V777.BuiltinID(c[0], c[2]); got != want || want < 0 {
 			t.Errorf("%s %s: got %d, want %s (%d)", c[0], c[1], got, c[2], want)
 		}
+	}
+	if s, ok := V777.StandIn("minecraft:worldgen/biome", "minecraft:ice_caves"); !ok || V777.Synced("minecraft:worldgen/biome", Newest.RegistryID("minecraft:worldgen/biome", "minecraft:ice_caves")) != V777.RegistryID("minecraft:worldgen/biome", s) {
+		t.Errorf("ice_caves: stand-in %q", s)
+	}
+	if s, ok := V777.StandIn("minecraft:item", "minecraft:diamond_sword"); !ok || s != "minecraft:diamond_sword" {
+		t.Errorf("diamond_sword: %q", s)
+	}
+	if _, ok := V777.StandIn("minecraft:sound_event", "minecraft:block.brittle_ice.crack"); ok {
+		t.Error("brittle ice cracking has no counterpart")
 	}
 	if len(V777.Configuration()) == 0 || len(V777.FullRegistryData()) == 0 {
 		t.Error("no configuration")
