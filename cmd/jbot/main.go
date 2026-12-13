@@ -24,6 +24,10 @@ var eat = flag.Bool("eat", false, "press use once 3 s after spawning (eat the he
 
 var command = flag.String("cmd", "", "run these commands (without /, separated by ;) 3 s apart from 3 s after spawning, logging the replies")
 
+// breakSequence is the sequence number of the bot's block break (player_action), which the
+// server acknowledges with block_changed_ack.
+const breakSequence = 7
+
 // cmdQueue is what is left of -cmd; lastCmd when the last one was sent.
 var (
 	cmdQueue []string
@@ -174,9 +178,9 @@ func run(addr, name string, stay time.Duration, attack, still bool) error {
 				return
 			case v777.ClientboundPlayGameEvent:
 				switch ev := r.Byte(); ev {
-				case 13:
+				case v777.GameEventLevelChunksLoadStart:
 					log.Printf("%s: level chunks load start", name)
-				case 6:
+				case v777.GameEventPlayArrowHitSound:
 					log.Printf("%s: game event 6 (arrow hit player)", name)
 				}
 			case v777.ClientboundPlayUpdateAttributes:
@@ -219,7 +223,7 @@ func run(addr, name string, stay time.Duration, attack, still bool) error {
 				log.Printf("%s: health %.1f food %d", name, health, r.VarInt())
 				if health <= 0 {
 					rw.Reset()
-					rw.VarInt(0) // perform respawn
+					rw.VarInt(v777.ClientCommandActionPerformRespawn)
 					c.Send(v777.ServerboundPlayClientCommand, rw.B)
 					log.Printf("%s: died, asked to respawn", name)
 				}
@@ -278,7 +282,7 @@ func run(addr, name string, stay time.Duration, attack, still bool) error {
 		case <-t.C:
 			if *eat && time.Since(start) > 3*time.Second {
 				w.Reset()
-				w.VarInt(0) // main hand
+				w.VarInt(v777.InteractionHandMainHand)
 				w.VarInt(9) // sequence
 				w.Float32(0)
 				w.Float32(0)
@@ -301,12 +305,12 @@ func run(addr, name string, stay time.Duration, attack, still bool) error {
 				step++
 				if breakBelow && step == 20 {
 					w.Reset()
-					w.VarInt(0) // START_DESTROY_BLOCK
+					w.VarInt(v777.PlayerActionActionStartDestroyBlock)
 					w.Position(int(math.Floor(cur[0])), int(math.Floor(cur[1]))-1, int(math.Floor(cur[2])))
-					w.Byte(1) // up face
-					w.VarInt(7)
+					w.Byte(v777.DirectionUp)
+					w.VarInt(breakSequence)
 					c.Send(v777.ServerboundPlayPlayerAction, w.B)
-					log.Printf("%s: start breaking below (sequence 7)", name)
+					log.Printf("%s: start breaking below (sequence %d)", name, breakSequence)
 				}
 				if attack && step%12 == 0 && target.Load() != 0 {
 					w.Reset()
@@ -327,7 +331,7 @@ func run(addr, name string, stay time.Duration, attack, still bool) error {
 			w.Float64(cur[2])
 			w.Float32(yaw)
 			w.Float32(0)
-			w.Byte(1) // on ground
+			w.Byte(v777.MovePlayerFlagOnGround)
 			c.Send(v777.ServerboundPlayMovePlayerPosRot, w.B)
 			c.Send(v777.ServerboundPlayClientTickEnd, nil)
 		}

@@ -8,6 +8,7 @@
 package play
 
 import (
+	v778 "github.com/ezchr/go-mcjava/v778"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
 )
@@ -83,7 +84,7 @@ func EntityPositionSync(w *wire.Writer, v *version.Version, id int32, x, y, z fl
 		w.Bool(onGround)
 		return
 	}
-	w.VarInt(0) // PositionPath.LINEAR
+	w.VarInt(v778.PositionPathTypeLinear)
 	w.Float64(x)
 	w.Float64(y)
 	w.Float64(z)
@@ -105,10 +106,10 @@ type PathStep struct {
 	X, Y, Z float64
 }
 
-// SteppedPath writes a stepped PositionPath (type 1) for entity_position_sync. startImmediately is
-// sent to 26.4 clients only.
+// SteppedPath writes a stepped PositionPath for entity_position_sync. startImmediately is sent to
+// 26.4 clients only.
 func SteppedPath(w *wire.Writer, v *version.Version, steps []PathStep, startImmediately bool) {
-	w.VarInt(1)
+	w.VarInt(v778.PositionPathTypeStepped)
 	w.VarInt(int32(len(steps)))
 	for _, s := range steps {
 		w.Float64(s.X)
@@ -210,31 +211,32 @@ func Transfer(w *wire.Writer, v *version.Version, host string, port int32, prope
 
 // player_action's actions, in the newest numbering.
 const (
-	PlayerActionStartDestroyBlock      int32 = 0
-	PlayerActionChangeDestroyDirection int32 = 1 // 26.3 on
-	PlayerActionAbortDestroyBlock      int32 = 2
-	PlayerActionStopDestroyBlock       int32 = 3
-	PlayerActionDropAllItems           int32 = 4
-	PlayerActionDropItem               int32 = 5
-	PlayerActionReleaseUseItem         int32 = 6
-	PlayerActionCancelUseItem          int32 = 7 // 26.4 on: stopped using an item without releasing it
-	PlayerActionSwapItemWithOffhand    int32 = 8
-	PlayerActionStab                   int32 = 9
+	PlayerActionStartDestroyBlock      int32 = v778.PlayerActionActionStartDestroyBlock
+	PlayerActionChangeDestroyDirection int32 = v778.PlayerActionActionChangeDestroyDirection // 26.3 on
+	PlayerActionAbortDestroyBlock      int32 = v778.PlayerActionActionAbortDestroyBlock
+	PlayerActionStopDestroyBlock       int32 = v778.PlayerActionActionStopDestroyBlock
+	PlayerActionDropAllItems           int32 = v778.PlayerActionActionDropAllItems
+	PlayerActionDropItem               int32 = v778.PlayerActionActionDropItem
+	PlayerActionReleaseUseItem         int32 = v778.PlayerActionActionReleaseUseItem
+	PlayerActionCancelUseItem          int32 = v778.PlayerActionActionCancelUseItem // 26.4 on: stopped using an item without releasing it
+	PlayerActionSwapItemWithOffhand    int32 = v778.PlayerActionActionSwapItemWithOffhand
+	PlayerActionStab                   int32 = v778.PlayerActionActionStab
 )
 
+const playerActions = "network.protocol.game.ServerboundPlayerActionPacket$Action#id"
+
 // PlayerAction turns the action number a client of version v sent in player_action into the
-// newest numbering: 26.3 added change_destroy_direction at 1, 26.4 cancel_use_item at 7.
+// newest numbering (26.3 added change_destroy_direction at 1, 26.4 cancel_use_item at 7); -1 for
+// a number v has no action for.
 func PlayerAction(v *version.Version, action int32) int32 {
-	if v == nil || action < 0 {
-		return action
+	if v == nil {
+		v = version.Newest
 	}
-	if v.Protocol < 777 && action >= 1 {
-		action++
+	a, ok := v.NewestWireConstant(playerActions, int64(action))
+	if !ok {
+		return -1
 	}
-	if v.Protocol < Since26_4 && action >= 7 {
-		action++
-	}
-	return action
+	return int32(a)
 }
 
 // Argument is a command argument parser a commands tree node can have.

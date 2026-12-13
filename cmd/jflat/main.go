@@ -71,7 +71,7 @@ func serve(p *server.Player, chunk []byte, radius int, logger *slog.Logger) {
 	play.WriteSpawnInfo(&w, p.Version, &play.SpawnInfo{
 		DimensionType:    v778.RegistryID("minecraft:dimension_type", "minecraft:overworld"),
 		Dimension:        "minecraft:overworld",
-		GameMode:         1, // creative
+		GameMode:         v778.GameTypeCreative,
 		PreviousGameMode: -1,
 		Flat:             true,
 		SeaLevel:         -63,
@@ -98,7 +98,7 @@ func serve(p *server.Player, chunk []byte, radius int, logger *slog.Logger) {
 	w.Int32(0) // absolute
 	send(v778.ClientboundPlayPlayerPosition)
 
-	w.Byte(13) // start waiting for level chunks
+	w.Byte(v778.GameEventLevelChunksLoadStart)
 	w.Float32(0)
 	send(v778.ClientboundPlayGameEvent)
 

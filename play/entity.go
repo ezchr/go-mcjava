@@ -1,6 +1,7 @@
 package play
 
 import (
+	v776 "github.com/ezchr/go-mcjava/v776"
 	v778 "github.com/ezchr/go-mcjava/v778"
 	"github.com/ezchr/go-mcjava/version"
 	"github.com/ezchr/go-mcjava/wire"
@@ -28,12 +29,12 @@ func moveHead(w *wire.Writer, v *version.Version, m *Move) {
 		w.Int16(m.DZ)
 		return
 	}
-	props := int32(0) // bit 0 on ground, bit 1 a stepped delta
+	props := int32(0) // on ground, then the step count from bit 1 (one step: a stepped delta)
 	if m.OnGround {
-		props = 1
+		props = v778.MoveEntityOnGroundFlag
 	}
 	if m.Ticks > 0 {
-		props |= 1 << 1
+		props |= 1 << v778.MoveEntityStepCountOffset
 	}
 	w.VarInt(props)
 	if m.Ticks > 0 {
@@ -92,7 +93,7 @@ type Particles struct {
 }
 
 // LevelParticles writes level_particles for a client of version v. 26.3 on: the particle first,
-// the max speed per axis, a VarInt count and the randomisation (0: gaussian); 26.2: one max
+// the max speed per axis, a VarInt count and the randomisation (DEFAULT); 26.2: one max
 // speed, an int count and the particle last.
 func LevelParticles(w *wire.Writer, v *version.Version, p *Particles) {
 	old := before26_3(v)
@@ -116,22 +117,22 @@ func LevelParticles(w *wire.Writer, v *version.Version, p *Particles) {
 	w.Float32(p.MaxSpeed)
 	w.Float32(p.MaxSpeed)
 	w.VarInt(p.Count)
-	w.VarInt(0)
+	w.VarInt(v778.LevelParticlesRandomizationTypeDefault)
 }
 
 // OpenSignEditor writes open_sign_editor: 26.2 the position and an isFrontText bool, 26.3 on the
-// position and a SignTextSlot (0 back, 1 front).
+// position and a SignTextSlot.
 func OpenSignEditor(w *wire.Writer, v *version.Version, x, y, z int, front bool) {
 	w.Position(x, y, z)
 	if before26_3(v) {
 		w.Bool(front)
 		return
 	}
+	slot := int32(v778.SignTextSlotBack)
 	if front {
-		w.VarInt(1)
-	} else {
-		w.VarInt(0)
+		slot = v778.SignTextSlotFront
 	}
+	w.VarInt(slot)
 }
 
 // ReadSignUpdate reads a sign_update body: 26.2 has the front flag before the four lines, 26.3
@@ -145,53 +146,56 @@ func ReadSignUpdate(r *wire.Reader, v *version.Version) (x, y, z int, lines [4]s
 		lines[i] = r.String(384) // vanilla's limit, in UTF-16 units
 	}
 	if !before26_3(v) {
-		front = r.VarInt() == 1
+		front = r.VarInt() == v778.SignTextSlotFront
 	}
 	return
 }
 
-// Animate actions in the 26.3 numbering (26.3 moved arm swings to swing_animation).
+// Animate actions in the newest numbering (26.3 renumbered them when it moved arm swings to
+// swing_animation).
 const (
-	AnimateWakeUp           byte = 0
-	AnimateCriticalHit      byte = 1
-	AnimateMagicCriticalHit byte = 2
+	AnimateWakeUp           byte = v778.AnimateWakeUp
+	AnimateCriticalHit      byte = v778.AnimateCriticalHit
+	AnimateMagicCriticalHit byte = v778.AnimateMagicCriticalHit
 )
 
-var animate262 = [...]byte{AnimateWakeUp: 2, AnimateCriticalHit: 4, AnimateMagicCriticalHit: 5}
+const animateActions = "network.protocol.game.ClientboundAnimatePacket"
 
-// Animate writes animate with an action in the 26.3 numbering (26.2 numbers them 2 wake up, 4
-// critical hit, 5 magic critical hit). false: nothing was written.
+// Animate writes animate with an action in the newest numbering, converted for v (26.2 numbers
+// them 2 wake up, 4 critical hit, 5 magic critical hit). false: v has no such action and nothing
+// was written.
 func Animate(w *wire.Writer, v *version.Version, id int32, action byte) bool {
-	if before26_3(v) {
-		if int(action) >= len(animate262) {
-			return false
-		}
-		action = animate262[action]
+	if v == nil {
+		v = version.Newest
+	}
+	a, ok := v.WireConstantOf(animateActions, int64(action))
+	if !ok {
+		return false
 	}
 	w.VarInt(id)
-	w.Byte(action)
+	w.Byte(byte(a))
 	return true
 }
 
 // Swing writes an arm swing of entity id and returns the packet (newest ids) to send it as:
 // swing_animation (the hand, SwingAnimationType.WHACK, vanilla's 6 ticks) from 26.3 on, animate
-// with action 0 (main hand) or 3 (off hand) for 26.2.
+// with SWING_MAIN_HAND or SWING_OFF_HAND for 26.2.
 func Swing(w *wire.Writer, v *version.Version, id int32, offHand bool) int32 {
 	w.VarInt(id)
 	if before26_3(v) {
+		action := byte(v776.AnimateSwingMainHand)
 		if offHand {
-			w.Byte(3)
-		} else {
-			w.Byte(0)
+			action = v776.AnimateSwingOffHand
 		}
+		w.Byte(action)
 		return v778.ClientboundPlayAnimate
 	}
+	hand := int32(v778.InteractionHandMainHand)
 	if offHand {
-		w.VarInt(1)
-	} else {
-		w.VarInt(0)
+		hand = v778.InteractionHandOffHand
 	}
-	w.VarInt(1) // WHACK
+	w.VarInt(hand)
+	w.VarInt(v778.SwingAnimationTypeWhack)
 	w.VarInt(6) // ticks
 	return v778.ClientboundPlaySwingAnimation
 }

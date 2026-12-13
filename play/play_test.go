@@ -49,6 +49,7 @@ func TestPlayerAction(t *testing.T) {
 		{version.Newest, 7, 7}, {version.Newest, 9, 9},
 		{version.V777, 6, 6}, {version.V777, 7, 8}, {version.V777, 8, 9},
 		{version.V776, 0, 0}, {version.V776, 1, 2}, {version.V776, 6, 8}, {version.V776, 7, 9},
+		{version.V776, 8, -1}, {version.V777, 9, -1}, {version.Newest, 10, -1},
 	} {
 		if got := PlayerAction(c.v, c.in); got != c.want {
 			t.Errorf("%s %d: %d, want %d", c.v.Name, c.in, got, c.want)

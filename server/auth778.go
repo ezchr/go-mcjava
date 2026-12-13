@@ -78,7 +78,7 @@ func (l *Listener) authenticate778(c *wire.Conn, name string, deadline time.Time
 		l.loginDisconnect(c, msg)
 		return Profile{}, err
 	}
-	if err := c.Send(v778.ClientboundLoginApplyOptions, []byte{1}); err != nil { // encryption
+	if err := c.Send(v778.ClientboundLoginApplyOptions, []byte{v778.ConnectionOptionsFlagEncryption}); err != nil {
 		return Profile{}, err
 	}
 	if id, _, err = c.ReadPacket(); err != nil {

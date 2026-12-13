@@ -544,7 +544,7 @@ func (l *Listener) login(c *wire.Conn, deadline time.Time, transferred bool, ver
 	if newLogin {
 		var opts byte
 		if t >= 0 {
-			opts = 2 // compression
+			opts = v778.ConnectionOptionsFlagCompression
 		}
 		w.Byte(opts)
 	}
