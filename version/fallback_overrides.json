@@ -1,0 +1,155 @@
+{
+  "_comment": [
+    "Hand-made fallback decisions for cmd/renamegen: what a client of an older version gets in place of a newest-version entry it lacks.",
+    "renamegen takes, in order: Mojang's DataFixer renames, these entries, the registry policies below, then its family heuristic.",
+    "entries: registry -> entry (or a pattern with one '*', filled into the stand-ins) -> {use: [stand-ins, best first] | drop: why}, why, open.",
+    "open: a proposal the owner has not confirmed yet (the question). The test in package version fails on stale entries."
+  ],
+  "materials": {
+    "poplar": ["birch"]
+  },
+  "registries": {
+    "minecraft:attribute_type": {"drop": "environment attribute types are data-pack schema, never sent to clients"},
+    "minecraft:block_predicate_type": {"drop": "world generation only, never sent to clients"},
+    "minecraft:chunk_status": {"drop": "server-side chunk generation steps, never sent to clients"},
+    "minecraft:environment_attribute": {"drop": "sent by name inside dimension and biome data, never as an id"},
+    "minecraft:int_provider_type": {"drop": "data-pack schema, never sent to clients"},
+    "minecraft:loot_condition_type": {"drop": "loot tables stay on the server"},
+    "minecraft:outgoing_rpc_methods": {"drop": "the management server's JSON-RPC, not the game protocol"},
+    "minecraft:recipe_type": {"drop": "recipe types stay on the server; clients get recipe displays"},
+    "minecraft:worldgen/block_state_provider_type": {"drop": "world generation only, never sent to clients"},
+    "minecraft:worldgen/density_function_type": {"drop": "world generation only, never sent to clients"},
+    "minecraft:worldgen/feature_type": {"drop": "world generation only, never sent to clients"},
+    "minecraft:worldgen/foliage_placer_type": {"drop": "world generation only, never sent to clients"},
+    "minecraft:worldgen/placement_modifier_type": {"drop": "world generation only, never sent to clients"},
+    "minecraft:worldgen/structure_placement": {"drop": "world generation only, never sent to clients"},
+    "minecraft:worldgen/tree_decorator_type": {"drop": "world generation only, never sent to clients"},
+    "minecraft:worldgen/trunk_placer_type": {"drop": "world generation only, never sent to clients"}
+  },
+  "entries": {
+    "minecraft:block": {
+      "minecraft:*_wool_slab": {"use": ["minecraft:smooth_stone_slab"], "why": "the same shape (a client predicts collisions from the block it was sent)"},
+      "minecraft:*_concrete_slab": {"use": ["minecraft:smooth_stone_slab"], "why": "the same shape"},
+      "minecraft:*_wool_stairs": {"use": ["minecraft:stone_stairs"], "why": "the same shape"},
+      "minecraft:*_concrete_stairs": {"use": ["minecraft:stone_stairs"], "why": "the same shape"},
+      "minecraft:red_shrub": {"use": ["minecraft:bush", "minecraft:short_grass"], "why": "a plant without collision"},
+      "minecraft:shelf_mushroom": {"use": ["minecraft:brown_mushroom"], "why": "a mushroom"},
+      "minecraft:straw_bed": {"use": ["minecraft:white_bed"], "why": "a bed of the same shape"},
+      "minecraft:calcite_pillar": {"use": ["minecraft:quartz_pillar"], "why": "a light stone of the same shape"},
+      "minecraft:calcite_slab": {"use": ["minecraft:diorite_slab"], "why": "calcite looks like diorite"},
+      "minecraft:calcite_stairs": {"use": ["minecraft:diorite_stairs"], "why": "calcite looks like diorite"},
+      "minecraft:calcite_wall": {"use": ["minecraft:diorite_wall"], "why": "calcite looks like diorite"},
+      "minecraft:polished_calcite": {"use": ["minecraft:polished_diorite"], "why": "calcite looks like diorite"},
+      "minecraft:polished_calcite_slab": {"use": ["minecraft:polished_diorite_slab"], "why": "calcite looks like diorite"},
+      "minecraft:polished_calcite_stairs": {"use": ["minecraft:polished_diorite_stairs"], "why": "calcite looks like diorite"},
+      "minecraft:polished_calcite_wall": {"use": ["minecraft:diorite_wall"], "why": "there is no polished diorite wall"},
+      "minecraft:polished_calcite_bricks": {"use": ["minecraft:quartz_bricks"], "why": "white bricks"},
+      "minecraft:polished_calcite_brick_slab": {"use": ["minecraft:quartz_slab"], "why": "white, the same shape"},
+      "minecraft:polished_calcite_brick_stairs": {"use": ["minecraft:quartz_stairs"], "why": "white, the same shape"},
+      "minecraft:polished_calcite_brick_wall": {"use": ["minecraft:diorite_wall"], "why": "there is no quartz wall"},
+      "minecraft:packed_ice_bricks": {"use": ["minecraft:packed_ice"], "why": "the same material"},
+      "minecraft:chiseled_packed_ice": {"use": ["minecraft:packed_ice"], "why": "the same material"},
+      "minecraft:packed_ice_brick_slab": {"use": ["minecraft:prismarine_brick_slab"], "why": "pale blue bricks of the same shape"},
+      "minecraft:packed_ice_brick_stairs": {"use": ["minecraft:prismarine_brick_stairs"], "why": "pale blue bricks of the same shape"},
+      "minecraft:packed_ice_brick_wall": {"use": ["minecraft:prismarine_wall"], "why": "pale blue, the same shape"},
+      "minecraft:snow_bricks": {"use": ["minecraft:snow_block"], "why": "the same material"},
+      "minecraft:snow_brick_slab": {"use": ["minecraft:smooth_quartz_slab"], "why": "white, the same shape"},
+      "minecraft:snow_brick_stairs": {"use": ["minecraft:smooth_quartz_stairs"], "why": "white, the same shape"},
+      "minecraft:snow_brick_wall": {"use": ["minecraft:diorite_wall"], "why": "white, the same shape"},
+      "minecraft:brittle_ice": {"use": ["minecraft:frosted_ice", "minecraft:ice"], "why": "ice that breaks"},
+      "minecraft:icicle": {"use": ["minecraft:pointed_dripstone"], "why": "the same shape (a hanging spike with the same properties)"},
+      "minecraft:ice_crystal": {"use": ["minecraft:amethyst_cluster"], "why": "a crystal cluster"},
+      "minecraft:chiseled_soulshale": {"use": ["minecraft:soul_soil"], "why": "the same material"}
+    },
+    "minecraft:item": {
+      "minecraft:*_wool_slab": {"use": ["minecraft:*_wool"], "why": "an item keeps its colour"},
+      "minecraft:*_wool_stairs": {"use": ["minecraft:*_wool"], "why": "an item keeps its colour"},
+      "minecraft:*_concrete_slab": {"use": ["minecraft:*_concrete"], "why": "an item keeps its colour"},
+      "minecraft:*_concrete_stairs": {"use": ["minecraft:*_concrete"], "why": "an item keeps its colour"},
+      "minecraft:*_cushion": {"use": ["minecraft:*_carpet"], "why": "an item keeps its colour"},
+      "minecraft:music_disc_flurry": {"use": ["minecraft:music_disc_cat"], "why": "a music disc"},
+      "minecraft:ice_ball": {"use": ["minecraft:snowball"], "why": "a thrown ball of snow or ice"},
+      "minecraft:*_map": {
+        "use": ["minecraft:filled_map"],
+        "why": "26.2 explorer maps were filled_map stacks: Mojang's ExplorerMapItemFix (data version 5008) turns them into these items, so filled_map shows the same map (map_id) with its decorations",
+        "open": "remapgen's table used minecraft:map (an empty map) before; filled_map draws the map. Confirm filled_map?"
+      }
+    },
+    "minecraft:entity_type": {
+      "minecraft:frostbite": {
+        "use": ["minecraft:zombie"],
+        "why": "Frostbite extends RangedZombie extends Zombie: a zombie takes Zombie's entity data fields",
+        "open": "remapgen's table used minecraft:stray before (looks closer: an icy mob), but a stray is a skeleton: the Zombie fields a frostbite's data carries (baby, conversion) would be the wrong type there and disconnect the client. Confirm zombie?"
+      },
+      "minecraft:cushion": {
+        "drop": "no older entity is a cushion (its class line is BlockAttachedEntity, like a leash knot); a server shows its own stand-in (Crossfly: cushion_standin.go, an interaction and a block display)",
+        "open": "Drop it (the server builds a stand-in), or send a leash knot / an interaction in its place?"
+      }
+    },
+    "minecraft:particle_type": {
+      "minecraft:freezing": {"use": ["minecraft:snowflake"], "why": "a cold particle without options"},
+      "minecraft:*_poplar_leaves": {"use": ["minecraft:cherry_leaves"], "why": "falling leaves without options (tinted_leaves takes a colour)"}
+    },
+    "minecraft:mob_effect": {
+      "minecraft:freezing": {
+        "use": ["minecraft:slowness"],
+        "why": "the HUD shows an effect that slows; the slowing itself comes with the attribute modifiers",
+        "open": "Show freezing as slowness on 26.3 and older, or drop it (no icon)?"
+      }
+    },
+    "minecraft:potion": {
+      "minecraft:freezing": {
+        "use": ["minecraft:slowness"],
+        "why": "the potion of the effect's stand-in",
+        "open": "Show freezing potions (and long_freezing) as slowness potions, or as water bottles (drop the contents)?"
+      }
+    },
+    "minecraft:menu": {
+      "minecraft:jukebox": {"drop": "26.3 and older jukeboxes have no screen, and a container in its place would have other slots: the server must not open one for them"}
+    },
+    "minecraft:map_decoration_type": {
+      "minecraft:desert_pyramid": {"use": ["minecraft:jungle_temple"], "why": "a temple", "open": "Which marker for the desert pyramid map? (jungle_temple proposed)"},
+      "minecraft:ocean_ruin_warm": {"use": ["minecraft:monument"], "why": "an ocean structure", "open": "Which marker for warm ocean ruins? (monument proposed)"},
+      "minecraft:abandoned_camp": {"use": ["minecraft:red_x"], "why": "a place marker", "open": "Which marker for the abandoned camp? (red_x proposed)"},
+      "minecraft:ancient_city": {"use": ["minecraft:red_x"], "why": "a place marker", "open": "Which marker for the ancient city? (red_x proposed)"},
+      "minecraft:mineshaft": {"use": ["minecraft:red_x"], "why": "a place marker", "open": "Which marker for the mineshaft? (red_x proposed)"}
+    },
+    "minecraft:data_component_type": {
+      "minecraft:attack_animation": {"use": ["minecraft:swing_animation"], "why": "the same component and wire form (26.3 split interact_animation off it; item/proto.go renamedComps)"},
+      "minecraft:*": {"drop": "the older version has no such component: the item package leaves it out of the stack (a stand-in needs the same wire form)"}
+    },
+    "minecraft:command_argument_type": {
+      "minecraft:bool": {"use": ["brigadier:bool"], "why": "renamed in 26.4, same properties"},
+      "minecraft:double": {"use": ["brigadier:double"], "why": "renamed in 26.4, same properties"},
+      "minecraft:float": {"use": ["brigadier:float"], "why": "renamed in 26.4, same properties"},
+      "minecraft:integer": {"use": ["brigadier:integer"], "why": "renamed in 26.4, same properties"},
+      "minecraft:long": {"use": ["brigadier:long"], "why": "renamed in 26.4, same properties"},
+      "minecraft:*": {"drop": "the older version has no such parser, or has it as brigadier:string with a mode an id can't carry: play.WriteArgument and play.WriteParser write each version's parser"}
+    },
+    "minecraft:context_key_set": {
+      "minecraft:*": {"drop": "only 26.4 parsers take a context key set (play.WriteParser)"}
+    },
+    "minecraft:recipe_serializer": {
+      "minecraft:brewing": {"drop": "26.2 has no brewing recipes"}
+    },
+    "minecraft:block_transformer": {
+      "minecraft:honeycomb": {"drop": "26.3 has no waxing transformer: its clients get no block_transformer for honeycomb"}
+    },
+    "minecraft:worldgen/biome": {
+      "minecraft:dappled_forest": {"use": ["minecraft:birch_forest"], "why": "a forest of the trees poplar stands in for (birch)", "open": "dappled_forest as birch_forest (or forest)?"},
+      "minecraft:ice_caves": {"use": ["minecraft:dripstone_caves"], "why": "a cave biome (icicles stand in as pointed dripstone)", "open": "ice_caves as dripstone_caves (a cave), or frozen_peaks (cold, snow)?"}
+    },
+    "minecraft:sulfur_cube_archetype": {
+      "minecraft:cold": {"use": ["minecraft:regular"], "why": "the plain archetype", "open": "The cold sulfur cube as regular for 26.3?"}
+    }
+  },
+  "packets": {
+    "configuration/clientbound/minecraft:post_effects": "not sent: older clients have no post effects packet, and go-mcjava has no writer",
+    "configuration/clientbound/minecraft:commands": "play.CommandsInConfiguration: 26.3 and older take the command tree in play only",
+    "play/clientbound/minecraft:post_effects": "not sent: older clients have no post effects packet, and go-mcjava has no writer",
+    "play/clientbound/minecraft:add_transient_block": "not sent: 26.2 has no transient block, and go-mcjava has no writer (send block_update and its revert instead)",
+    "play/clientbound/minecraft:swing_animation": "play.Swing writes animate for 26.2",
+    "play/clientbound/minecraft:add_entity_motion": "play.AddEntityMotion returns false for 26.3 and older: send set_entity_motion with the summed motion",
+    "play/serverbound/minecraft:swing": "26.2's arm swing (a hand); 26.3 replaced it with punch (no body): version.ServerboundPlay gives -1 and the server reads it by 26.2's id (Delta: core/bridge/config.go)"
+  }
+}
